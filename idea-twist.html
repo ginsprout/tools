@@ -391,6 +391,36 @@
 </div>
 
 <script>
+/* ── AIプロキシ ──
+   合言葉は、同じサイトのIdea Catcherで設定したもの（このブラウザのlocalStorage）を共有して使う。 */
+const AI_PROXY_URL = "https://ginsprout-proxy.yumco-taka.workers.dev/";
+const AI_KEY_STORAGE = "ginsprout.aiProxyKey";
+const AI_KEY_HELP = "AIを使うには、ツール棚の「Idea Catcher」を開いて、ページ下の「🔑 AIの合言葉」を設定してください。";
+
+async function callProxy(system, userText, maxTokens) {
+  let key = "";
+  try { key = localStorage.getItem(AI_KEY_STORAGE) || ""; } catch { /* 読めない環境では未設定扱い */ }
+  if (!key) { const e = new Error("no proxy key"); e.userMessage = AI_KEY_HELP; throw e; }
+  const res = await fetch(AI_PROXY_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Proxy-Key": key },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-6",
+      max_tokens: maxTokens,
+      // Workerはsystemを通さないので、指示はメッセージの先頭に入れる
+      messages: [{ role: "user", content: `${system}\n\n---\n\n${userText}` }]
+    })
+  });
+  if (res.status === 401) {
+    const e = new Error("bad proxy key");
+    e.userMessage = "AIの合言葉が違います。Idea Catcherのページ下で合言葉を設定し直してください。";
+    throw e;
+  }
+  if (!res.ok) throw new Error(`AI proxy returned ${res.status}`);
+  const data = await res.json();
+  return (data.content || []).filter(b => b.type === "text").map(b => b.text).join("\n").trim();
+}
+
   // Frame selection
   const selectedFrames = new Set();
 
@@ -463,19 +493,7 @@
   "why_it_works": "なぜこれが元のアイデアと同じ支援効果を持つか（1〜2文）"
 }`;
 
-    const response = await fetch("https://ginsprout-proxy.yumco-taka.workers.dev/", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "claude-sonnet-4-6",
-        max_tokens: 600,
-        system,
-        messages: [{ role: "user", content: input }]
-      })
-    });
-
-    const data = await response.json();
-    const text = data.content.map(i => i.text || '').join('');
+    const text = await callProxy(system, input, 600);
     const clean = text.replace(/```json|```/g, '').trim();
     return JSON.parse(clean);
   }
@@ -592,7 +610,9 @@
         const errDiv = document.createElement('div');
         errDiv.className = 'error-msg';
         errDiv.style.marginBottom = '14px';
-        errDiv.textContent = `⚠️ 「${frames[i]}」の生成中にエラーが発生しました。`;
+        errDiv.textContent = err.userMessage
+          ? `⚠️ ${err.userMessage}`
+          : `⚠️ 「${frames[i]}」の生成中にエラーが発生しました。`;
         cards.appendChild(errDiv);
         results.classList.add('show');
       }

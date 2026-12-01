@@ -249,6 +249,36 @@
 </div>
 
 <script>
+/* ── AIプロキシ ──
+   合言葉は、同じサイトのIdea Catcherで設定したもの（このブラウザのlocalStorage）を共有して使う。 */
+const AI_PROXY_URL = "https://ginsprout-proxy.yumco-taka.workers.dev/";
+const AI_KEY_STORAGE = "ginsprout.aiProxyKey";
+const AI_KEY_HELP = "AIを使うには、ツール棚の「Idea Catcher」を開いて、ページ下の「🔑 AIの合言葉」を設定してください。";
+
+async function callProxy(system, userText, maxTokens) {
+  let key = "";
+  try { key = localStorage.getItem(AI_KEY_STORAGE) || ""; } catch { /* 読めない環境では未設定扱い */ }
+  if (!key) { const e = new Error("no proxy key"); e.userMessage = AI_KEY_HELP; throw e; }
+  const res = await fetch(AI_PROXY_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Proxy-Key": key },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-6",
+      max_tokens: maxTokens,
+      // Workerはsystemを通さないので、指示はメッセージの先頭に入れる
+      messages: [{ role: "user", content: `${system}\n\n---\n\n${userText}` }]
+    })
+  });
+  if (res.status === 401) {
+    const e = new Error("bad proxy key");
+    e.userMessage = "AIの合言葉が違います。Idea Catcherのページ下で合言葉を設定し直してください。";
+    throw e;
+  }
+  if (!res.ok) throw new Error(`AI proxy returned ${res.status}`);
+  const data = await res.json();
+  return (data.content || []).filter(b => b.type === "text").map(b => b.text).join("\n").trim();
+}
+
 const $ = s => document.querySelector(s);
 const runBtn = $("#run"), loading = $("#loading"), errBox = $("#err"), out = $("#out");
 
@@ -294,25 +324,14 @@ async function analyze(){
   if(profile) userMsg += `\n\n【年齢・特性など】\n${profile}`;
 
   try{
-    const res = await fetch("https://ginsprout-proxy.yumco-taka.workers.dev/",{
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({
-        model:"claude-sonnet-4-6",
-        max_tokens:1000,
-        system:SYSTEM,
-        messages:[{role:"user",content:userMsg}]
-      })
-    });
-    const data = await res.json();
-    let text = (data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n").trim();
+    let text = await callProxy(SYSTEM, userMsg, 1000);
     text = text.replace(/```json|```/g,"").trim();
     const m = text.match(/\{[\s\S]*\}/);
     if(m) text = m[0];
     const r = JSON.parse(text);
     render(r);
   }catch(e){
-    showErr("分析に失敗しました。少し時間をおいて、もう一度お試しください。");
+    showErr(e.userMessage || "分析に失敗しました。少し時間をおいて、もう一度お試しください。");
     console.error(e);
   }finally{
     loading.classList.remove("on");
