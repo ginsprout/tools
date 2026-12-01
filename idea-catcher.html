@@ -791,6 +791,9 @@
 <!-- GitHub同期（中身はrenderSyncSectionで描画） -->
 <div class="sync-section" id="sync-section"></div>
 
+<!-- AIの合言葉（中身はrenderAiKeySectionで描画） -->
+<div class="sync-section" id="ai-key-section"></div>
+
 <!-- 編集モーダル -->
 <div id="edit-modal">
   <div class="modal-box">
@@ -1092,17 +1095,68 @@ function filterIdeas(ideas, tag) {
   return ideas.filter(i => tagsOf(i).includes(tag));
 }
 
+/* ── AIの合言葉 ──
+   Workerに設定した合言葉。このブラウザのlocalStorageだけに保存する（コードやリポジトリには書かない）。 */
+const AI_KEY_STORAGE = 'ginsprout.aiProxyKey';
+const AiKey = {
+  get() { try { return localStorage.getItem(AI_KEY_STORAGE) || ''; } catch { return ''; } },
+  set(key) { try { localStorage.setItem(AI_KEY_STORAGE, key); } catch { /* 保存できない環境では未設定のまま */ } },
+  clear() { try { localStorage.removeItem(AI_KEY_STORAGE); } catch { /* 消すものがない */ } },
+};
+
+class AiKeyError extends Error {}
+
+function renderAiKeySection() {
+  const el = document.getElementById('ai-key-section');
+  if (!AiKey.get()) {
+    el.innerHTML = `
+      <div class="section-label">AI Passphrase</div>
+      <p class="sync-note">🔑 AIの合言葉（未設定）<br>Cloudflare Workerに設定した合言葉を貼ると、AIコメントとジャンル分けが使えます。合言葉はこの端末の中だけに保存されます。</p>
+      <input id="ai-key-input" class="sync-input" type="password" placeholder="合言葉を貼り付け"
+        autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="AIの合言葉">
+      <div class="sync-actions">
+        <button class="btn-sync primary" onclick="saveAiKey()">設定する</button>
+      </div>`;
+    return;
+  }
+  el.innerHTML = `
+    <div class="section-label">AI Passphrase</div>
+    <p class="sync-note">🔑 AIの合言葉：設定済み<br>この端末ではAIコメントとジャンル分けが使えます。</p>
+    <div class="sync-actions">
+      <button class="btn-sync danger" onclick="clearAiKey()">合言葉を消す</button>
+    </div>`;
+}
+
+function saveAiKey() {
+  const input = document.getElementById('ai-key-input');
+  const key = input ? input.value.trim() : '';
+  if (!key) { input?.focus(); return; }
+  AiKey.set(key);
+  renderAiKeySection();
+  showToast('合言葉を設定しました');
+  if (document.getElementById('ai-card').style.display !== 'none') regenComment();
+}
+
+function clearAiKey() {
+  if (!confirm('この端末から合言葉を消します。AIコメントが使えなくなります（アイデアは消えません）。続けますか？')) return;
+  AiKey.clear();
+  renderAiKeySection();
+}
+
 /* ── AIを呼ぶ（コメントもタグ付けも同じプロキシ） ── */
 async function callAI(prompt, maxTokens = 1000) {
+  const key = AiKey.get();
+  if (!key) throw new AiKeyError('AIを使うには、ページ下の「AIの合言葉」を設定してください。');
   const res = await fetch(AI_PROXY_URL, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Proxy-Key': key },
     body: JSON.stringify({
       model: AI_MODEL,
       max_tokens: maxTokens,
       messages: [{ role: 'user', content: prompt }]
     })
   });
+  if (res.status === 401) throw new AiKeyError('AIの合言葉が違います。ページ下の「AIの合言葉」を消して、設定し直してください。');
   if (!res.ok) throw new Error(`AI proxy returned ${res.status}`);
   const data = await res.json();
   return data.content?.find(b => b.type === 'text')?.text || '';
@@ -1397,7 +1451,7 @@ async function fetchAIComment(idea) {
     typewrite(el, text || 'コメントを取得できませんでした。', 0, seq);
   } catch (e) {
     if (seq !== commentSeq) return;
-    el.textContent = 'AIコメントを取得できませんでした（オフライン？）';
+    el.textContent = e instanceof AiKeyError ? e.message : 'AIコメントを取得できませんでした（オフライン？）';
   }
 }
 
@@ -1768,6 +1822,7 @@ window.addEventListener('load', () => {
   renderArchive();
   pickRandom();
   renderSyncSection();
+  renderAiKeySection();
   Sync.load();
 
   document.getElementById('filter-bar').addEventListener('click', e => {
