@@ -1,0 +1,1701 @@
+<title>Idea Catcher</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Noto+Serif+JP:wght@300;400;500&family=DM+Mono:wght@300;400&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root {
+    --ink:       #1a1a2e;
+    --paper:     #e8e0d0;
+    --paper-dim: #d4cabb;
+    --teal:      #5f8a8b;
+    --teal-dim:  #3d6364;
+    --gold:      #c9a84c;
+    --ghost:     #8a8070;
+    --surface:   #f2ece0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--ink);
+    color: var(--paper);
+    font-family: 'Noto Serif JP', serif;
+    font-weight: 300;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0 16px 80px;
+  }
+
+  /* ── ヘッダー ── */
+  header {
+    width: 100%;
+    max-width: 680px;
+    padding: 36px 0 8px;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .brand {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.1rem;
+    color: var(--gold);
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+  .brand-sub {
+    font-size: .72rem;
+    color: var(--ghost);
+    letter-spacing: .2em;
+    text-transform: uppercase;
+  }
+
+  /* ── AIカード ── */
+  #ai-card {
+    width: 100%;
+    max-width: 680px;
+    margin-top: 28px;
+    background: var(--surface);
+    color: var(--ink);
+    border-radius: 4px;
+    padding: 32px 32px 28px;
+    position: relative;
+    box-shadow: 0 8px 40px rgba(0,0,0,.45);
+    transform: translateY(6px);
+    opacity: 0;
+    transition: opacity .6s ease, transform .6s ease;
+  }
+  #ai-card.visible { opacity: 1; transform: translateY(0); }
+
+  .card-eyebrow {
+    font-size: .62rem;
+    letter-spacing: .22em;
+    text-transform: uppercase;
+    color: var(--teal-dim);
+    margin-bottom: 18px;
+  }
+  .card-idea-title {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.45rem;
+    line-height: 1.4;
+    color: var(--ink);
+    margin-bottom: 8px;
+  }
+  .card-idea-memo {
+    font-size: .85rem;
+    color: #5a5248;
+    line-height: 1.7;
+    margin-bottom: 20px;
+    white-space: pre-wrap;
+  }
+  .card-divider {
+    border: none;
+    border-top: 1px solid var(--paper-dim);
+    margin: 0 0 18px;
+  }
+  .ai-label {
+    font-size: .6rem;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: var(--teal);
+    margin-bottom: 8px;
+  }
+  #ai-comment {
+    font-size: .9rem;
+    line-height: 1.8;
+    color: #3d3830;
+    min-height: 1.8em;
+  }
+  .cursor {
+    display: inline-block;
+    width: 1px;
+    height: 1em;
+    background: var(--teal);
+    margin-left: 1px;
+    vertical-align: text-bottom;
+    animation: blink .9s step-end infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .card-meta {
+    margin-top: 16px;
+    font-size: .68rem;
+    color: var(--ghost);
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .card-tag {
+    background: var(--paper-dim);
+    padding: 2px 8px;
+    border-radius: 2px;
+    font-size: .65rem;
+    color: #5a5248;
+  }
+
+  .card-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 20px;
+  }
+  .btn-ghost {
+    background: none;
+    border: 1px solid var(--paper-dim);
+    color: #5a5248;
+    padding: 7px 16px;
+    border-radius: 2px;
+    font-size: .75rem;
+    cursor: pointer;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: .05em;
+    transition: border-color .2s, color .2s;
+  }
+  .btn-ghost:hover { border-color: var(--teal); color: var(--teal-dim); }
+
+  #no-ideas-msg {
+    width: 100%;
+    max-width: 680px;
+    margin-top: 28px;
+    padding: 24px;
+    border: 1px dashed #3a3550;
+    border-radius: 4px;
+    font-size: .85rem;
+    color: var(--ghost);
+    text-align: center;
+    line-height: 1.8;
+    display: none;
+  }
+
+  /* ── 入力フォーム ── */
+  .input-section {
+    width: 100%;
+    max-width: 680px;
+    margin-top: 32px;
+  }
+  .section-label {
+    font-size: .62rem;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: var(--ghost);
+    margin-bottom: 12px;
+  }
+  .input-title {
+    width: 100%;
+    background: #242040;
+    border: 1px solid #3a3550;
+    border-radius: 3px 3px 0 0;
+    padding: 14px 16px;
+    color: var(--paper);
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.1rem;
+    outline: none;
+    transition: border-color .2s;
+  }
+  .input-title::placeholder { color: #4a4560; }
+  .input-title:focus { border-color: var(--teal); }
+
+  .input-memo {
+    width: 100%;
+    background: #1e1b38;
+    border: 1px solid #3a3550;
+    border-top: none;
+    border-radius: 0;
+    padding: 12px 16px;
+    color: #c8c0b0;
+    font-family: 'Noto Serif JP', serif;
+    font-size: .85rem;
+    font-weight: 300;
+    outline: none;
+    resize: vertical;
+    min-height: 80px;
+    line-height: 1.75;
+    transition: border-color .2s;
+  }
+  .input-memo::placeholder { color: #3d3a5a; }
+  .input-memo:focus { border-color: var(--teal); }
+
+  .input-tag {
+    width: 100%;
+    background: #1e1b38;
+    border: 1px solid #3a3550;
+    border-top: none;
+    border-radius: 0 0 3px 3px;
+    padding: 10px 16px;
+    color: #8a8070;
+    font-family: 'DM Mono', monospace;
+    font-size: .78rem;
+    outline: none;
+    transition: border-color .2s;
+  }
+  .input-tag::placeholder { color: #3d3a5a; }
+  .input-tag:focus { border-color: var(--teal); }
+
+  .btn-save {
+    margin-top: 12px;
+    width: 100%;
+    background: var(--teal);
+    border: none;
+    color: #f0ece4;
+    padding: 14px;
+    font-family: 'DM Mono', monospace;
+    font-size: .78rem;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 2px;
+    transition: background .2s;
+  }
+  .btn-save:hover { background: var(--teal-dim); }
+
+  /* ── アーカイブ ── */
+  .archive-section {
+    width: 100%;
+    max-width: 680px;
+    margin-top: 44px;
+  }
+  .archive-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .archive-toggle {
+    background: none;
+    border: none;
+    color: var(--ghost);
+    font-size: .72rem;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    font-family: 'DM Mono', monospace;
+    transition: color .2s;
+  }
+  .archive-toggle:hover { color: var(--paper-dim); }
+  .toggle-arrow { transition: transform .3s; display: inline-block; }
+  .toggle-arrow.open { transform: rotate(90deg); }
+
+  .backup-actions {
+    display: flex;
+    gap: 8px;
+  }
+  .btn-backup {
+    background: none;
+    border: 1px solid #3a3550;
+    color: var(--ghost);
+    padding: 5px 12px;
+    border-radius: 2px;
+    font-size: .68rem;
+    cursor: pointer;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: .05em;
+    transition: border-color .2s, color .2s;
+  }
+  .btn-backup:hover { border-color: var(--teal); color: var(--teal-dim); }
+
+  #archive-list {
+    margin-top: 16px;
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+  }
+  #archive-list.open { display: flex; }
+
+  /* 一覧はタイトルだけ。タップで中身（メモ・タグ・ボタン）を開く */
+  .archive-item {
+    background: #1e1b38;
+    border: 1px solid #3a3550;
+    border-radius: 3px;
+    transition: border-color .2s;
+  }
+  .archive-item.open { border-color: #4a4570; }
+  .archive-head {
+    width: 100%;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 18px;
+    background: none;
+    border: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+  }
+  .archive-head:hover .archive-title { color: #fff; }
+  .archive-head:focus-visible { outline: 1px solid var(--teal); outline-offset: -1px; }
+  .archive-caret {
+    color: var(--ghost);
+    font-size: .7rem;
+    transition: transform .2s;
+    flex: none;
+  }
+  .archive-item.open .archive-caret { transform: rotate(90deg); }
+  .archive-title {
+    flex: 1;
+    min-width: 0;
+    font-family: 'DM Serif Display', serif;
+    font-size: .95rem;
+    color: var(--paper);
+    line-height: 1.4;
+    transition: color .2s;
+  }
+  .archive-body {
+    display: none;
+    padding: 0 18px 14px 38px;
+  }
+  .archive-item.open .archive-body { display: block; }
+  .archive-memo {
+    font-size: .78rem;
+    color: #7a7262;
+    line-height: 1.65;
+    white-space: pre-wrap;
+    margin-top: 4px;
+  }
+  .archive-meta {
+    font-size: .65rem;
+    color: #4a4560;
+    font-family: 'DM Mono', monospace;
+    white-space: nowrap;
+  }
+  .archive-meta { flex: none; }
+  .archive-tags {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+  }
+  .archive-tag {
+    font-size: .6rem;
+    color: #5a6a6b;
+    border: 1px solid #3a4a4b;
+    padding: 1px 7px;
+    border-radius: 2px;
+    font-family: 'DM Mono', monospace;
+  }
+  .archive-btns {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px 18px;
+    margin-top: 10px;
+  }
+  .btn-del, .btn-edit, .btn-comment, .btn-bloom {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: .75rem;
+    padding: 4px 0;
+    min-height: 28px;
+    line-height: 1;
+    transition: color .2s, border-color .2s;
+    font-family: 'DM Mono', monospace;
+    white-space: nowrap;
+  }
+  .btn-comment { color: #5f7f80; }
+  .btn-comment:hover { color: var(--gold); }
+  .btn-del  { color: #3a3550; }
+  .btn-del:hover  { color: #8a6060; }
+  .btn-edit { color: #3a4a5a; }
+  .btn-edit:hover { color: var(--teal); }
+
+  /* ── 編集モーダル ── */
+  #edit-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(10,10,20,.75);
+    z-index: 900;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  #edit-modal.show { display: flex; }
+  .modal-box {
+    background: #1e1b38;
+    border: 1px solid #3a3550;
+    border-radius: 6px;
+    padding: 28px 24px;
+    width: 100%;
+    max-width: 520px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .modal-label {
+    font-size: .62rem;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: var(--ghost);
+    margin-bottom: 2px;
+  }
+  .modal-title-input {
+    width: 100%;
+    background: #242040;
+    border: 1px solid #3a3550;
+    border-radius: 3px;
+    padding: 12px 14px;
+    color: var(--paper);
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.05rem;
+    outline: none;
+  }
+  .modal-title-input:focus { border-color: var(--teal); }
+  .modal-memo-input {
+    width: 100%;
+    background: #1a1835;
+    border: 1px solid #3a3550;
+    border-radius: 3px;
+    padding: 10px 14px;
+    color: #c8c0b0;
+    font-family: 'Noto Serif JP', serif;
+    font-size: .85rem;
+    font-weight: 300;
+    outline: none;
+    resize: vertical;
+    min-height: 80px;
+    line-height: 1.75;
+  }
+  .modal-memo-input:focus { border-color: var(--teal); }
+  .modal-tag-input {
+    width: 100%;
+    background: #1a1835;
+    border: 1px solid #3a3550;
+    border-radius: 3px;
+    padding: 8px 14px;
+    color: #8a8070;
+    font-family: 'DM Mono', monospace;
+    font-size: .78rem;
+    outline: none;
+  }
+  .modal-tag-input:focus { border-color: var(--teal); }
+  .modal-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 6px;
+  }
+  .btn-modal-save {
+    flex: 1;
+    background: var(--teal);
+    border: none;
+    color: #f0ece4;
+    padding: 12px;
+    font-family: 'DM Mono', monospace;
+    font-size: .75rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 2px;
+    transition: background .2s;
+  }
+  .btn-modal-save:hover { background: var(--teal-dim); }
+  .btn-modal-cancel {
+    background: none;
+    border: 1px solid #3a3550;
+    color: var(--ghost);
+    padding: 12px 20px;
+    font-family: 'DM Mono', monospace;
+    font-size: .75rem;
+    cursor: pointer;
+    border-radius: 2px;
+    transition: border-color .2s, color .2s;
+  }
+  .btn-modal-cancel:hover { border-color: var(--ghost); color: var(--paper-dim); }
+
+
+  /* ── トースト ── */
+  #toast {
+    position: fixed;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--teal);
+    color: #f0ece4;
+    padding: 10px 24px;
+    border-radius: 3px;
+    font-size: .78rem;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: .08em;
+    opacity: 0;
+    transition: opacity .3s, transform .3s;
+    pointer-events: none;
+    z-index: 999;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ── スピナー ── */
+  .spinner {
+    display: inline-block;
+    width: 12px; height: 12px;
+    border: 2px solid var(--paper-dim);
+    border-top-color: var(--teal);
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+    vertical-align: middle;
+    margin-right: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── コメントの切り口 ── */
+  #ai-card { scroll-margin-top: 72px; }
+  .card-actions { flex-wrap: wrap; }
+  .angle-section { margin-top: 20px; }
+  .angle-label {
+    font-size: .6rem;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: var(--ghost);
+    margin-bottom: 8px;
+  }
+  .angle-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .angle-chip {
+    background: none;
+    border: 1px solid var(--paper-dim);
+    color: #5a5248;
+    padding: 6px 14px;
+    min-height: 36px;
+    border-radius: 18px;
+    font-family: 'Noto Serif JP', serif;
+    font-size: .75rem;
+    cursor: pointer;
+    transition: border-color .2s, color .2s, background .2s;
+  }
+  .angle-chip:hover { border-color: var(--teal); color: var(--teal-dim); }
+  .angle-chip.active { background: var(--teal); border-color: var(--teal); color: #f0ece4; }
+
+  /* ── タグの絞り込み ── */
+  .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .filter-bar:empty { display: none; }
+  .filter-chip, .modal-genre {
+    background: none;
+    border: 1px solid #3a3550;
+    color: var(--ghost);
+    padding: 6px 14px;
+    min-height: 36px;
+    border-radius: 18px;
+    font-family: 'Noto Serif JP', serif;
+    font-size: .75rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: border-color .2s, color .2s, background .2s;
+  }
+  .filter-chip .count { font-family: 'DM Mono', monospace; font-size: .68rem; color: #5a5470; }
+  .filter-chip:hover, .modal-genre:hover { border-color: var(--teal); color: var(--paper-dim); }
+  .filter-chip.active, .modal-genre.active { background: var(--teal); border-color: var(--teal); color: #f0ece4; }
+  .filter-chip.active .count { color: #d8ecec; }
+
+  .bulk-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+  .bulk-row:empty { display: none; }
+  .bulk-progress { font-size: .75rem; color: var(--ghost); line-height: 1.6; }
+  .btn-backup:disabled { opacity: .5; cursor: default; }
+
+  .archive-empty {
+    padding: 18px;
+    border: 1px dashed #3a3550;
+    border-radius: 3px;
+    font-size: .8rem;
+    color: var(--ghost);
+    text-align: center;
+  }
+
+  .modal-genres { display: flex; flex-wrap: wrap; gap: 6px; }
+
+  /* ── 昇華枠 ── */
+  .bloom-section { margin-top: 32px; }
+  .bloom-toggle { color: #b39a5a; }
+  .bloom-toggle:hover { color: var(--gold); }
+  .archive-list-body {
+    margin-top: 16px;
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .archive-list-body.open { display: flex; }
+  .archive-item.bloomed { border-left: 3px solid var(--gold); }
+  .archive-item.bloomed .archive-caret { color: var(--gold); }
+  .btn-bloom { color: #a08a50; }
+  .btn-bloom:hover { color: var(--gold); }
+
+  /* ── スマホ：指で押しやすく ── */
+  @media (max-width: 600px) {
+    #ai-card { padding: 24px 20px 22px; }
+    .btn-ghost, .btn-backup, .filter-chip, .angle-chip, .modal-genre { min-height: 44px; }
+    .btn-ghost { flex: 1 1 auto; }
+    .backup-actions { flex-wrap: wrap; }
+    .archive-head { padding: 12px 14px; }
+    .archive-body { padding: 0 14px 14px 34px; }
+    .archive-btns { gap: 8px; }
+    .btn-del, .btn-edit, .btn-comment, .btn-bloom {
+      min-height: 44px;
+      padding: 0 14px;
+      border: 1px solid #3a3550;
+      border-radius: 2px;
+    }
+    .btn-edit { color: #7a8a9a; }
+    .btn-del  { color: #8a7070; }
+  }
+
+  /* ── アーティファクト版の追加 ── */
+  :root { color-scheme: dark; }
+  body {
+    padding: 0;
+    padding-block: 0 80px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  #toast { bottom: calc(32px + env(safe-area-inset-bottom, 0px)); }
+  .card-actions .btn-ghost:focus-visible, .btn-ask:focus-visible { outline: 1px solid var(--teal); outline-offset: 2px; }
+
+  .intro {
+    width: 100%;
+    max-width: 680px;
+    margin-top: 12px;
+    font-size: .78rem;
+    line-height: 1.85;
+    color: var(--ghost);
+  }
+  .intro b { color: var(--paper-dim); font-weight: 400; }
+
+  .notice {
+    width: 100%;
+    max-width: 680px;
+    margin-top: 12px;
+    padding: 10px 14px;
+    border: 1px solid #c4705a;
+    border-radius: 3px;
+    background: #3a2226;
+    color: #f0b8a8;
+    font-size: .8rem;
+    line-height: 1.6;
+  }
+
+  .btn-ask {
+    background: none;
+    border: 1px solid var(--teal);
+    color: var(--teal-dim);
+    padding: 8px 16px;
+    min-height: 40px;
+    border-radius: 2px;
+    font-family: 'Noto Serif JP', serif;
+    font-size: .82rem;
+    cursor: pointer;
+    transition: background .2s, color .2s;
+  }
+  .btn-ask:hover { background: var(--teal); color: #f0ece4; }
+  .ai-off-note { font-size: .8rem; color: var(--ghost); line-height: 1.7; }
+
+  /* AIが使えない表示では、AI専用の部品を隠す */
+  body.no-ai .ai-only { display: none !important; }
+
+  @media (prefers-reduced-motion: reduce) {
+    #ai-card { transition: none; transform: none; }
+    .cursor, .spinner { animation: none; }
+  }
+</style>
+
+<header>
+  <span class="brand">Ginsprout</span>
+  <span class="brand-sub">Idea Catcher</span>
+</header>
+
+<p class="intro">
+  思いついたアイデアを書きためて、AIに今の視点でコメントしてもらうノートです。<br>
+  <b>保存先：</b>アイデアはこのブラウザの中だけに保存されます。作った人を含め、ほかの人からは見えません。別の端末やブラウザでは見られないので、ときどき「⇩ バックアップ」で書き出しておいてください。<br>
+  <b class="ai-only">AI：</b><span class="ai-only">コメントとジャンル分けには、あなた自身のClaudeの使用量を使います。最初の1回だけ、使ってよいかの確認が出ます。</span>
+</p>
+
+<div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
+
+<!-- ピックアップカード -->
+<div id="ai-card" style="display:none">
+  <div class="card-eyebrow" id="card-eyebrow">Today's pickup</div>
+  <div class="card-idea-title" id="card-title"></div>
+  <div class="card-idea-memo" id="card-memo"></div>
+  <hr class="card-divider">
+  <div class="ai-label" id="ai-label">AI comment</div>
+  <div id="ai-comment" aria-live="polite"></div>
+  <div class="card-meta">
+    <span id="card-date"></span>
+    <span id="card-tags"></span>
+  </div>
+  <div class="angle-section ai-only">
+    <div class="angle-label">コメントの切り口</div>
+    <div class="angle-chips" id="angle-chips" role="group" aria-label="コメントの切り口"></div>
+  </div>
+  <div class="card-actions">
+    <button class="btn-ghost" id="btn-next" onclick="pickRandom(null, true)">▶ 別のアイデアを見る</button>
+    <button class="btn-ghost ai-only" id="btn-regen" onclick="regenComment()">↺ コメントを更新</button>
+  </div>
+</div>
+
+<div id="no-ideas-msg">
+  まだアイデアがありません。<br>最初のひとつを書いてみましょう。<br>
+  <span style="font-size:.75rem">以前のIdea Catcherのバックアップファイルがあれば、下の「⇧ 復元」から読み込めます。</span>
+</div>
+
+<!-- 入力フォーム -->
+<div class="input-section">
+  <div class="section-label">New Idea</div>
+  <input id="inp-title" class="input-title" type="text" placeholder="アイデアのタイトル" aria-label="アイデアのタイトル">
+  <textarea id="inp-memo" class="input-memo" placeholder="メモ（任意）" aria-label="メモ"></textarea>
+  <input id="inp-tag" class="input-tag" type="text" placeholder="タグ：スペース区切り（任意）" aria-label="タグ">
+  <button class="btn-save" id="btn-save" onclick="saveIdea()">✦ 保存する</button>
+</div>
+
+<!-- アーカイブ -->
+<div class="archive-section">
+  <div class="archive-header">
+    <button class="archive-toggle" id="btn-archive" onclick="toggleArchive()">
+      <span class="toggle-arrow" id="toggle-arrow">▶</span>
+      <span id="archive-count-label">すべてのアイデア</span>
+    </button>
+    <div class="backup-actions">
+      <button class="btn-backup" id="btn-export" onclick="exportIdeas()">⇩ バックアップ</button>
+      <button class="btn-backup" id="btn-import" onclick="document.getElementById('import-file').click()">⇧ 復元</button>
+      <button class="btn-backup" id="btn-text" onclick="exportText()">📝 テキスト</button>
+      <button class="btn-backup" id="btn-pdf" onclick="exportPDF()">📄 PDF</button>
+      <input type="file" id="import-file" accept="application/json,.json" style="display:none" onchange="importIdeas(event)">
+    </div>
+  </div>
+  <div class="filter-bar" id="filter-bar" role="group" aria-label="タグで絞り込む"></div>
+  <div class="bulk-row ai-only" id="bulk-row"></div>
+  <div id="archive-list"></div>
+</div>
+
+<!-- 昇華枠 -->
+<div class="archive-section bloom-section" id="bloom-section" style="display:none">
+  <div class="archive-header">
+    <button class="archive-toggle bloom-toggle" id="btn-bloom-list" onclick="toggleBloomList()">
+      <span class="toggle-arrow" id="bloom-arrow">▶</span>
+      <span id="bloom-count-label">🌸 昇華したアイデア</span>
+    </button>
+  </div>
+  <div id="bloom-list" class="archive-list-body"></div>
+</div>
+
+<!-- 編集モーダル -->
+<div id="edit-modal">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-label="アイデアを編集">
+    <div class="modal-label">Edit Idea</div>
+    <input id="edit-title" class="modal-title-input" type="text" placeholder="タイトル" aria-label="タイトル">
+    <textarea id="edit-memo" class="modal-memo-input" placeholder="メモ（任意）" aria-label="メモ"></textarea>
+    <input id="edit-tag" class="modal-tag-input" type="text" placeholder="タグ：スペース区切り" aria-label="タグ">
+    <div class="modal-label" style="margin-top:4px">ジャンル（タップでつけ外し）</div>
+    <div class="modal-genres" id="edit-genres"></div>
+    <div class="modal-actions">
+      <button class="btn-modal-save" id="btn-edit-save" onclick="saveEdit()">✦ 保存する</button>
+      <button class="btn-modal-cancel" id="btn-edit-cancel" onclick="closeModal()">キャンセル</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const STORAGE_KEY = 'ginsprout_ideas_v1';
+
+/* ── 設定：ジャンル候補 ──
+   AIの自動ジャンル分けは、ここにある言葉だけを使います。タグはスペース区切りなので、名前にスペースは入れないこと。 */
+const GENRES = ['創作', 'ツール・アプリ', 'デザイン', '仕事・ビジネス', '学び', '暮らし', '発信・SNS', 'その他'];
+
+/* ── 保存：このブラウザのlocalStorage ──
+   使えない環境（プライベートウィンドウなど）では、ページを開いている間だけメモリに置く。 */
+let storageOK = true;
+let memoryIdeas = [];
+
+function showNotice(text) {
+  const el = document.getElementById('notice');
+  el.textContent = text;
+  el.hidden = !text;
+}
+
+function storageFailed() {
+  if (!storageOK) return;
+  storageOK = false;
+  showNotice('この表示ではブラウザに保存できません。ページを閉じるとアイデアは消えるので、閉じる前に「⇩ バックアップ」で書き出してください。');
+}
+
+function loadIdeas() {
+  if (storageOK) {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list : [];
+    } catch { storageFailed(); }
+  }
+  return memoryIdeas.slice();
+}
+
+function saveIdeas(ideas) {
+  memoryIdeas = ideas.slice();
+  if (!storageOK) return;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(ideas)); }
+  catch { storageFailed(); }
+}
+
+/* ── Claudeの機能（AI・ファイル保存） ──
+   claude.use は、使えない表示では null を返す。 */
+function useCap(name) {
+  try { return window.claude?.use ? window.claude.use(name).catch(() => null) : Promise.resolve(null); }
+  catch { return Promise.resolve(null); }
+}
+const samplePromise    = useCap('sample');
+const downloadsPromise = useCap('downloads');
+
+let aiOff = false;
+let aiOffReason = '';
+const AI_HIDE_CODES = new Set(['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed']);
+
+function setAiOff(reason) {
+  if (aiOff) return;
+  aiOff = true;
+  aiOffReason = reason;
+  document.body.classList.add('no-ai');
+  document.getElementById('inp-tag').placeholder = 'タグ：スペース区切り（任意）';
+  renderAiOffComment();
+}
+
+function renderAiOffComment() {
+  const el = document.getElementById('ai-comment');
+  el.innerHTML = '';
+  const p = document.createElement('div');
+  p.className = 'ai-off-note';
+  p.textContent = aiOffReason;
+  el.appendChild(p);
+  document.getElementById('ai-label').textContent = 'AI comment';
+}
+
+async function getSample() {
+  if (aiOff) return null;
+  const s = await samplePromise;
+  if (!s) setAiOff('この表示ではAIコメントを使えません。claude.aiにログインして開くと使えます。');
+  return s;
+}
+
+// AIのエラー。AIを使えない種類なら隠して true を返す
+function handleAiError(e) {
+  if (!AI_HIDE_CODES.has(e?.code)) return false;
+  setAiOff(e.code === 'not_granted'
+    ? 'AIの使用が許可されていないので、AIコメントはオフです。ページを開き直すと、もう一度確認が出ます。'
+    : 'このアカウントではAIコメントを使えません。');
+  return true;
+}
+
+function aiErrorMessage(e) {
+  switch (e?.code) {
+    case 'rate_limited':    return 'Claudeの使用量の上限に達したか、短い時間に使いすぎました。少し時間をおいてから「↺ コメントを更新」を押してください。';
+    case 'session_expired': return 'Claudeのログインが切れています。ログインし直してから試してください。';
+    default:                return 'AIコメントを取得できませんでした。少し時間をおいてから「↺ コメントを更新」を押してください。';
+  }
+}
+
+async function askClaude(prompt, opts = {}) {
+  const sample = await getSample();
+  if (!sample) throw { code: 'unavailable' };
+  return sample(prompt, opts);
+}
+
+/* ── ファイルを渡す（ダウンロード） ── */
+async function offerFile(filename, data, okMsg) {
+  const dl = await downloadsPromise;
+  if (!dl) { showToast('この表示ではファイルを保存できません'); return; }
+  try {
+    await dl.save({ filename, data });
+    showToast(okMsg);
+  } catch (e) {
+    if (e?.code === 'declined') return;
+    if (e?.code === 'host_unavailable') showToast('このアプリでは保存できません。ブラウザかパソコンで開いてください');
+    else if (e?.code === 'rate_limited') showToast('少し待ってからもう一度押してください');
+    else showToast('ファイルを保存できませんでした');
+  }
+}
+
+function stamp() { return new Date().toISOString().slice(0, 10).replace(/-/g, ''); }
+
+function formatDate(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  return `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')}`;
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+/* ── タグの小道具 ── */
+const UNTAGGED = '__untagged__';
+function tagsOf(idea) { return Array.isArray(idea.tags) ? idea.tags.map(String) : []; }
+function parseTagInput(raw) { return raw.trim() ? raw.trim().split(/\s+/).filter(Boolean) : []; }
+const BLOOM_TAG = '🌸昇華';
+function isBloomed(idea) { return tagsOf(idea).includes(BLOOM_TAG); }
+function growingIdeas(ideas) { return ideas.filter(i => !isBloomed(i)); }
+function tagLabel(tag) { return tag === UNTAGGED ? '未分類' : tag; }
+function filterIdeas(ideas, tag) {
+  if (!tag) return ideas;
+  if (tag === UNTAGGED) return ideas.filter(i => !tagsOf(i).length);
+  return ideas.filter(i => tagsOf(i).includes(tag));
+}
+
+/* ── AIによるジャンル分け ── */
+function pickGenres(items) {
+  const out = [];
+  for (const raw of items) {
+    const t = String(raw).trim();
+    if (GENRES.includes(t) && !out.includes(t)) out.push(t);
+  }
+  return out.slice(0, 3);
+}
+
+function parseGenres(text) {
+  let items = [];
+  const m = text.match(/\[[\s\S]*?\]/);
+  if (m) {
+    try { const arr = JSON.parse(m[0]); if (Array.isArray(arr)) items = arr; } catch { /* 下で文字列として読む */ }
+  }
+  if (!items.length) items = text.split(/[,，、\n"'「」\[\]]/);
+  return pickGenres(items);
+}
+
+async function suggestGenres(idea) {
+  const prompt = `次のアイデアに合うジャンルを、下の候補の中から1〜3個選んでください。
+
+候補：${GENRES.join(' / ')}
+
+アイデアタイトル：${idea.title}
+メモ：${idea.memo || '（なし）'}
+
+返答は候補の名前だけを JSON 配列で。候補にない言葉は使わないこと。例：["${GENRES[1]}","${GENRES[2]}"]`;
+  try {
+    const { text } = await askClaude(prompt, { modelTier: 'quick' });
+    return parseGenres(text || '');
+  } catch (e) {
+    handleAiError(e);
+    return [];
+  }
+}
+
+function applyGenres(id, genres) {
+  let changed = false;
+  const ideas = loadIdeas().map(i => {
+    if (i.id !== id) return i;
+    const cur = tagsOf(i);
+    const add = genres.filter(g => !cur.includes(g));
+    if (!add.length) return i;
+    changed = true;
+    return { ...i, tags: [...cur, ...add], updatedAt: new Date().toISOString() };
+  });
+  if (changed) { saveIdeas(ideas); renderAll(); }
+  return changed;
+}
+
+async function autoTag(idea) {
+  const genres = await suggestGenres(idea);
+  if (genres.length && applyGenres(idea.id, genres)) showToast(`ジャンル：${genres.join('・')}`);
+}
+
+/* ── タグなしのアイデアにまとめてジャンル分け（1回の質問で最大30件） ── */
+const BULK_MAX = 30;
+let bulkRunning = false;
+let bulkProgress = '';
+let bulkClearTimer = null;
+
+async function bulkTag() {
+  if (bulkRunning) return;
+  const targets = growingIdeas(loadIdeas()).filter(i => !tagsOf(i).length).slice(0, BULK_MAX);
+  if (!targets.length) return;
+  bulkRunning = true;
+  clearTimeout(bulkClearTimer);
+  bulkProgress = `${targets.length}件のジャンルを判定中…`;
+  renderArchive();
+
+  const list = targets.map((idea, n) =>
+    `${n + 1}. タイトル：${idea.title}\n   メモ：${(idea.memo || '（なし）').replace(/\n/g, ' ')}`).join('\n');
+  const prompt = `次のアイデアそれぞれに合うジャンルを、下の候補の中から1〜3個ずつ選んでください。
+
+候補：${GENRES.join(' / ')}
+
+${list}
+
+返答は JSON オブジェクトだけ。キーはアイデアの番号、値は候補の名前の配列。候補にない言葉は使わないこと。
+例：{"1":["${GENRES[0]}"],"2":["${GENRES[1]}","${GENRES[3]}"]}`;
+
+  let tagged = 0;
+  let failMsg = '';
+  try {
+    const { text } = await askClaude(prompt, { modelTier: 'quick' });
+    const m = (text || '').match(/\{[\s\S]*\}/);
+    const answer = m ? JSON.parse(m[0]) : {};
+    targets.forEach((idea, n) => {
+      const genres = Array.isArray(answer[String(n + 1)]) ? pickGenres(answer[String(n + 1)]) : [];
+      const now = loadIdeas().find(i => i.id === idea.id);
+      if (!now || tagsOf(now).length) return; // 途中で消された・手でタグがついたものは飛ばす
+      if (genres.length && applyGenres(idea.id, genres)) tagged++;
+    });
+  } catch (e) {
+    if (!handleAiError(e)) failMsg = e?.code === 'rate_limited' ? '（使用量の上限に達しました。時間をおいて試してください）' : '';
+  }
+  bulkRunning = false;
+  const failed = targets.length - tagged;
+  bulkProgress = `✓ ${tagged}件にジャンルを付けました${failed ? `（${failed}件は付けられませんでした）` : ''}${failMsg}`;
+  renderAll();
+  showToast(tagged ? `${tagged}件にジャンルを付けました` : 'ジャンルを付けられませんでした');
+  bulkClearTimer = setTimeout(() => { bulkProgress = ''; renderArchive(); }, 8000);
+}
+
+/* ── 保存 ── */
+function newId(ideas) {
+  let id = Date.now();
+  const used = new Set(ideas.map(i => i.id));
+  while (used.has(id)) id++;
+  return id;
+}
+
+function saveIdea() {
+  const title = document.getElementById('inp-title').value.trim();
+  if (!title) { showToast('タイトルを入力してください'); document.getElementById('inp-title').focus(); return; }
+  const memo  = document.getElementById('inp-memo').value.trim();
+  const tags  = parseTagInput(document.getElementById('inp-tag').value);
+
+  const ideas = loadIdeas();
+  const idea  = { id: newId(ideas), title, memo, tags, createdAt: new Date().toISOString() };
+  ideas.unshift(idea);
+  saveIdeas(ideas);
+
+  document.getElementById('inp-title').value = '';
+  document.getElementById('inp-memo').value  = '';
+  document.getElementById('inp-tag').value   = '';
+
+  renderAll();
+  if (document.getElementById('ai-card').style.display === 'none') pickRandom();
+  if (aiOff) { showToast('保存しました'); return; }
+  showToast('保存しました（AIがジャンルを判定中…）');
+  autoTag(idea);
+}
+
+/* ── ランダムピック + AIコメント ── */
+let currentPickId = null;
+let aiStarted = false; // 一度コメントを頼んだら、以降は自動でコメントする
+
+function pickRandom(ideaOverride, withComment = false) {
+  const ideas = loadIdeas();
+  if (!ideas.length) {
+    document.getElementById('ai-card').style.display = 'none';
+    document.getElementById('no-ideas-msg').style.display = 'block';
+    return;
+  }
+
+  let idea;
+  let eyebrow = "Today's pickup";
+  if (ideaOverride) {
+    idea = ideaOverride;
+    eyebrow = 'Your pick — 選んだアイデア';
+  } else {
+    const growing = growingIdeas(ideas).length ? growingIdeas(ideas) : ideas;
+    const filtered = filterIdeas(growing, activeTag);
+    const base = filtered.length ? filtered : growing;
+    if (activeTag && filtered.length) eyebrow = `Pickup — ${tagLabel(activeTag)} から`;
+    const pool = base.length > 1 ? base.filter(i => i.id !== currentPickId) : base;
+    idea = pool[Math.floor(Math.random() * pool.length)];
+  }
+  currentPickId = idea.id;
+
+  document.getElementById('no-ideas-msg').style.display = 'none';
+  const card = document.getElementById('ai-card');
+  card.style.display = 'block';
+  card.classList.remove('visible');
+  requestAnimationFrame(() => requestAnimationFrame(() => card.classList.add('visible')));
+
+  document.getElementById('card-eyebrow').textContent = eyebrow;
+  document.getElementById('card-title').textContent = idea.title;
+  document.getElementById('card-memo').textContent  = idea.memo || '';
+  document.getElementById('card-date').textContent  = formatDate(idea.createdAt);
+  renderCardTags(idea);
+
+  if (aiOff) { renderAiOffComment(); return; }
+  if (withComment || aiStarted) fetchAIComment(idea);
+  else renderAskButton();
+}
+
+function renderAskButton() {
+  commentSeq++;
+  currentAbort?.abort();
+  const el = document.getElementById('ai-comment');
+  el.innerHTML = '';
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'btn-ask';
+  b.id = 'btn-ask';
+  b.textContent = '💬 AIにコメントをもらう';
+  b.addEventListener('click', () => regenComment());
+  el.appendChild(b);
+  const angle = ANGLES.find(a => a.id === currentAngle) || ANGLES[0];
+  document.getElementById('ai-label').textContent = `AI comment — ${angle.label}`;
+}
+
+function renderCardTags(idea) {
+  document.getElementById('card-tags').innerHTML =
+    tagsOf(idea).map(t => `<span class="card-tag">${escHtml(t)}</span>`).join(' ');
+}
+
+function commentOn(id) {
+  const idea = loadIdeas().find(i => i.id === id);
+  if (!idea) return;
+  pickRandom(idea, true);
+  requestAnimationFrame(() =>
+    document.getElementById('ai-card').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+}
+
+function regenComment(fresh = true) {
+  const idea = loadIdeas().find(i => i.id === currentPickId);
+  if (!idea) return;
+  fetchAIComment(idea, fresh);
+}
+
+/* ── コメントの切り口 ── */
+function ideaBlock(idea, heading = '') {
+  return `${heading}アイデアタイトル：${idea.title}
+メモ：${idea.memo || '（なし）'}
+タグ：${tagsOf(idea).filter(t => t !== BLOOM_TAG).join(', ') || '（なし）'}
+記録日：${formatDate(idea.createdAt)}`;
+}
+const ANSWER_ONLY = '返答はコメント本文のみ。余計な前置きや「はい」「わかりました」は不要。';
+
+const ANGLES = [
+  {
+    id: 'trend',
+    label: '✨ 今の流れと照らし合わせる',
+    build: idea => `あなたはアイデアの価値を見抜くコンサルタントです。
+以下のアイデアを読み、2〜3文の短いコメントを書いてください。
+コメントのポイント：
+- 現在の技術・デザイン・創作・働き方・AI活用などのトレンドと照らし合わせて、このアイデアの今日的な価値や可能性を指摘する
+- または、忘れていたこのアイデアを「今こそ」動かすきっかけになるような視点を提供する
+- 日本語で、知的でドライな語り口で（ゆるすぎず、重すぎず）
+
+${ideaBlock(idea)}
+
+${ANSWER_ONLY}`,
+  },
+  {
+    id: 'harsh',
+    label: '🔥 辛口でツッコむ',
+    build: idea => `あなたは率直で辛口な編集者です。
+以下のアイデアを読み、弱点・甘いところ・見落としている点を2〜3文で遠慮なくツッコんでください。
+コメントのポイント：
+- 「誰が本当に欲しいのか」「なぜ今までなかったのか」「続けられるのか」など、痛いところを具体的に突く
+- ただの否定で終わらせず、最後に「ここを詰めれば化ける」という一言を添える
+- 日本語で、歯切れよく。人格ではなくアイデアに対して辛口に
+
+${ideaBlock(idea)}
+
+${ANSWER_ONLY}`,
+  },
+  {
+    id: 'combine',
+    label: '🧩 ほかのアイデアと掛け合わせる',
+    build: (idea, partner) => `あなたは発想を広げるのが得意なクリエイティブディレクターです。
+同じ人が書きためた2つのアイデアを掛け合わせて、新しい組み合わせ案を出してください。
+コメントのポイント：
+- 2つを組み合わせた具体的な案を1つ、2〜4文で示す（何を作るか・誰に届くかがわかるように）
+- 意外な共通点や、片方がもう片方の弱点を補う点があれば触れる
+- 日本語で、知的でドライな語り口で
+
+${ideaBlock(idea, '【アイデアA】\n')}
+
+${ideaBlock(partner, '【アイデアB】\n')}
+
+${ANSWER_ONLY}`,
+  },
+  {
+    id: 'step',
+    label: '🌱 今日5分でできる小さな一歩',
+    build: idea => `あなたは行動を後押しするコーチです。
+以下のアイデアを前に進めるために、今日5分でできる小さな一歩を1つだけ提案してください。
+コメントのポイント：
+- 道具や準備がいらず、5分で終わる具体的な行動にする（例：「〇〇を3つ書き出す」「〇〇で検索して1つメモする」）
+- なぜそれが最初の一歩に向いているかを一言添える
+- 日本語で、2〜3文。やさしく、でも甘すぎずに
+
+${ideaBlock(idea)}
+
+${ANSWER_ONLY}`,
+  },
+];
+
+const ANGLE_KEY = 'ginsprout_idea_angle_v1';
+let currentAngle = (() => {
+  try { const v = localStorage.getItem(ANGLE_KEY); return ANGLES.some(a => a.id === v) ? v : 'trend'; }
+  catch { return 'trend'; }
+})();
+
+function renderAngleChips() {
+  document.getElementById('angle-chips').innerHTML = ANGLES.map(a =>
+    `<button type="button" class="angle-chip${a.id === currentAngle ? ' active' : ''}" id="angle-${a.id}" data-angle="${a.id}" aria-pressed="${a.id === currentAngle}">${escHtml(a.label)}</button>`
+  ).join('');
+}
+
+function setAngle(id) {
+  if (!ANGLES.some(a => a.id === id)) return;
+  currentAngle = id;
+  try { localStorage.setItem(ANGLE_KEY, id); } catch { /* 覚えられなくても動く */ }
+  renderAngleChips();
+  regenComment(false);
+}
+
+let commentSeq = 0;     // 新しいコメントを頼んだら、古い返事は表示しない
+let currentAbort = null;
+
+function showWithCursor(el, text) {
+  el.textContent = text;
+  const cursor = document.createElement('span');
+  cursor.className = 'cursor';
+  el.appendChild(cursor);
+}
+
+async function fetchAIComment(idea, fresh = false) {
+  if (aiOff) { renderAiOffComment(); return; }
+  aiStarted = true;
+  const seq = ++commentSeq;
+  currentAbort?.abort();
+  const abort = new AbortController();
+  currentAbort = abort;
+
+  const el = document.getElementById('ai-comment');
+  const labelEl = document.getElementById('ai-label');
+  el.innerHTML = '<span class="spinner"></span>';
+
+  let angle = ANGLES.find(a => a.id === currentAngle) || ANGLES[0];
+  let partner = null;
+  let note = '';
+  if (angle.id === 'combine') {
+    const others = loadIdeas().filter(i => i.id !== idea.id);
+    if (others.length) {
+      partner = others[Math.floor(Math.random() * others.length)];
+      note = ` × 「${partner.title}」`;
+    } else {
+      angle = ANGLES[0];
+      note = '（掛け合わせる相手がまだないので）';
+    }
+  }
+  labelEl.textContent = `AI comment — ${angle.label}${note}`;
+
+  const opts = {
+    signal: abort.signal,
+    onText: ({ text }) => { if (seq === commentSeq && text) showWithCursor(el, text); },
+  };
+  if (fresh) opts.cache = false;
+
+  try {
+    const { text } = await askClaude(angle.build(idea, partner), opts);
+    if (seq !== commentSeq) return;
+    el.textContent = (text || '').trim() || 'コメントを取得できませんでした。';
+  } catch (e) {
+    if (seq !== commentSeq) return;
+    if (handleAiError(e)) return;
+    if (e?.code === 'unavailable' && aiOff) return;
+    el.textContent = e?.text ? `${e.text}\n\n（${aiErrorMessage(e)}）` : aiErrorMessage(e);
+  }
+}
+
+/* ── アーカイブ ── */
+let activeTag = null;
+
+function renderFilterBar(ideas) {
+  const bar = document.getElementById('filter-bar');
+  if (!ideas.length) { bar.innerHTML = ''; activeTag = null; return; }
+
+  const counts = new Map();
+  for (const i of ideas) for (const t of tagsOf(i)) counts.set(t, (counts.get(t) || 0) + 1);
+  const untagged = ideas.filter(i => !tagsOf(i).length).length;
+  if (activeTag && activeTag !== UNTAGGED && !counts.has(activeTag)) activeTag = null;
+
+  const order = t => { const g = GENRES.indexOf(t); return g === -1 ? GENRES.length : g; };
+  const tags = [...counts.keys()].sort((a, b) =>
+    order(a) - order(b) || counts.get(b) - counts.get(a) || a.localeCompare(b, 'ja'));
+
+  const chip = (value, label, count) => {
+    const on = activeTag === value;
+    return `<button type="button" class="filter-chip${on ? ' active' : ''}" data-tag="${escHtml(value ?? '')}" aria-pressed="${on}">${escHtml(label)}<span class="count">${count}</span></button>`;
+  };
+  bar.innerHTML = [
+    chip(null, 'すべて', ideas.length),
+    chip(UNTAGGED, '未分類', untagged),
+    ...tags.map(t => chip(t, t, counts.get(t))),
+  ].join('');
+}
+
+function renderBulkRow(ideas) {
+  const row = document.getElementById('bulk-row');
+  const n = ideas.filter(i => !tagsOf(i).length).length;
+  const showBtn = n > 0 || bulkRunning;
+  const label = n > BULK_MAX ? `${BULK_MAX}件ずつ、残り${n}件` : `${n}件`;
+  row.innerHTML =
+    (showBtn ? `<button type="button" class="btn-backup" id="btn-bulk" onclick="bulkTag()"${bulkRunning ? ' disabled' : ''}>✦ タグなしのアイデアをAIでまとめてジャンル分け（${label}）</button>` : '') +
+    (bulkProgress ? `<span class="bulk-progress" role="status" aria-live="polite">${escHtml(bulkProgress)}</span>` : '');
+}
+
+function renderArchive() {
+  const allIdeas = loadIdeas();
+  const ideas = growingIdeas(allIdeas);
+  const list  = document.getElementById('archive-list');
+  const label = document.getElementById('archive-count-label');
+
+  renderFilterBar(ideas);
+  renderBulkRow(ideas);
+
+  const shown = filterIdeas(ideas, activeTag);
+  label.textContent = activeTag
+    ? `すべてのアイデア（${ideas.length}件中「${tagLabel(activeTag)}」${shown.length}件）`
+    : `すべてのアイデア（${ideas.length}件）`;
+
+  if (!ideas.length) {
+    list.innerHTML = allIdeas.length ? '<div class="archive-empty">育成中のアイデアはありません。ぜんぶ昇華しました 🌸</div>' : '';
+  } else if (!shown.length) {
+    list.innerHTML = `<div class="archive-empty">「${escHtml(tagLabel(activeTag))}」のアイデアはありません</div>`;
+  } else {
+    list.innerHTML = shown.map(archiveItemHtml).join('');
+  }
+  renderBloomSection(allIdeas.filter(isBloomed));
+}
+
+function archiveItemHtml(idea) {
+  const bloomed = isBloomed(idea);
+  const id = Number(idea.id);
+  return `
+    <div class="archive-item${expandedIds.has(id) ? ' open' : ''}${bloomed ? ' bloomed' : ''}" data-id="${id}">
+      <button type="button" class="archive-head" onclick="toggleItem(${id})" aria-expanded="${expandedIds.has(id)}">
+        <span class="archive-caret" aria-hidden="true">▶</span>
+        <span class="archive-title">${escHtml(idea.title)}</span>
+        <span class="archive-meta">${formatDate(idea.createdAt)}</span>
+      </button>
+      <div class="archive-body">
+      ${idea.memo ? `<div class="archive-memo">${escHtml(idea.memo)}</div>` : ''}
+      ${tagsOf(idea).length ? `<div class="archive-tags">${tagsOf(idea).map(t=>`<span class="archive-tag">${escHtml(t)}</span>`).join('')}</div>` : ''}
+      <div class="archive-btns">
+        <button class="btn-bloom" onclick="toggleBloom(${id})" title="${bloomed ? '育成中の一覧に戻す' : '形になったアイデアを昇華枠へ'}">${bloomed ? '↩ 育成中に戻す' : '🌸 昇華'}</button>
+        <button class="btn-comment ai-only" onclick="commentOn(${id})" title="AIにコメントをもらう">💬 コメント</button>
+        <button class="btn-edit" onclick="openEdit(${id})" title="編集">✎ 編集</button>
+        <button class="btn-del"  onclick="deleteIdea(${id})" title="削除">× 削除</button>
+      </div>
+      </div>
+    </div>`;
+}
+
+function renderBloomSection(bloomed) {
+  const sec = document.getElementById('bloom-section');
+  if (!bloomed.length) { sec.style.display = 'none'; return; }
+  sec.style.display = '';
+  document.getElementById('bloom-count-label').textContent = `🌸 昇華したアイデア（${bloomed.length}件）`;
+  document.getElementById('bloom-list').innerHTML = bloomed.map(archiveItemHtml).join('');
+}
+
+function toggleBloomList() {
+  const list = document.getElementById('bloom-list');
+  const open = list.classList.toggle('open');
+  document.getElementById('bloom-arrow').classList.toggle('open', open);
+}
+
+function toggleBloom(id) {
+  let nowBloomed = false;
+  const ideas = loadIdeas().map(i => {
+    if (i.id !== id) return i;
+    const tags = tagsOf(i);
+    nowBloomed = !tags.includes(BLOOM_TAG);
+    return {
+      ...i,
+      tags: nowBloomed ? [...tags, BLOOM_TAG] : tags.filter(t => t !== BLOOM_TAG),
+      updatedAt: new Date().toISOString(),
+    };
+  });
+  saveIdeas(ideas);
+  showToast(nowBloomed ? '🌸 昇華枠に入れました' : '育成中の一覧に戻しました');
+  renderAll();
+}
+
+const expandedIds = new Set();
+
+function toggleItem(id) {
+  const open = !expandedIds.has(id);
+  if (open) expandedIds.add(id); else expandedIds.delete(id);
+  document.querySelectorAll(`.archive-item[data-id="${id}"]`).forEach(item => {
+    item.classList.toggle('open', open);
+    item.querySelector('.archive-head').setAttribute('aria-expanded', open);
+  });
+}
+
+function toggleArchive(forceOpen) {
+  const list  = document.getElementById('archive-list');
+  const arrow = document.getElementById('toggle-arrow');
+  const open  = forceOpen === true ? list.classList.toggle('open', true) : list.classList.toggle('open');
+  arrow.classList.toggle('open', open);
+}
+
+function setFilter(tag) {
+  activeTag = tag || null;
+  renderArchive();
+  toggleArchive(true);
+}
+
+/* 削除は「元に戻す」をトーストで出せないので、2回押しで確定にする */
+let pendingDelete = null;
+let pendingDeleteTimer = null;
+function deleteIdea(id) {
+  if (pendingDelete !== id) {
+    pendingDelete = id;
+    clearTimeout(pendingDeleteTimer);
+    pendingDeleteTimer = setTimeout(() => { pendingDelete = null; }, 4000);
+    showToast('もう一度「× 削除」を押すと削除します');
+    return;
+  }
+  pendingDelete = null;
+  clearTimeout(pendingDeleteTimer);
+  saveIdeas(loadIdeas().filter(i => i.id !== id));
+  expandedIds.delete(id);
+  showToast('削除しました');
+  renderAll();
+}
+
+/* ── 編集モーダル ── */
+let editingId = null;
+
+function openEdit(id) {
+  const idea = loadIdeas().find(i => i.id === id);
+  if (!idea) return;
+  editingId = id;
+  document.getElementById('edit-title').value = idea.title;
+  document.getElementById('edit-memo').value  = idea.memo || '';
+  document.getElementById('edit-tag').value   = tagsOf(idea).join(' ');
+  renderEditGenres();
+  document.getElementById('edit-modal').classList.add('show');
+  document.getElementById('edit-title').focus();
+}
+
+function closeModal() {
+  document.getElementById('edit-modal').classList.remove('show');
+  editingId = null;
+}
+
+function saveEdit() {
+  const title = document.getElementById('edit-title').value.trim();
+  if (!title) { showToast('タイトルを入力してください'); return; }
+  const memo   = document.getElementById('edit-memo').value.trim();
+  const tags   = parseTagInput(document.getElementById('edit-tag').value);
+  const ideas = loadIdeas().map(i =>
+    i.id === editingId ? { ...i, title, memo, tags, updatedAt: new Date().toISOString() } : i
+  );
+  saveIdeas(ideas);
+  closeModal();
+  showToast('更新しました');
+  renderAll();
+  const cur = ideas.find(i => i.id === currentPickId);
+  if (cur) {
+    document.getElementById('card-title').textContent = cur.title;
+    document.getElementById('card-memo').textContent  = cur.memo || '';
+  }
+}
+
+function renderEditGenres() {
+  const tags = parseTagInput(document.getElementById('edit-tag').value);
+  document.getElementById('edit-genres').innerHTML = GENRES.map(g => {
+    const on = tags.includes(g);
+    return `<button type="button" class="modal-genre${on ? ' active' : ''}" data-genre="${escHtml(g)}" aria-pressed="${on}">${escHtml(g)}</button>`;
+  }).join('');
+}
+
+function toggleEditGenre(genre) {
+  const input = document.getElementById('edit-tag');
+  const tags = parseTagInput(input.value);
+  input.value = (tags.includes(genre) ? tags.filter(t => t !== genre) : [...tags, genre]).join(' ');
+  renderEditGenres();
+}
+
+/* ── バックアップ／復元 ── */
+function exportIdeas() {
+  const ideas = loadIdeas();
+  if (!ideas.length) { showToast('バックアップするアイデアがありません'); return; }
+  const blob = new Blob([JSON.stringify(ideas, null, 2)], { type: 'application/json' });
+  offerFile(`idea-catcher-backup_${stamp()}.json`, blob, 'バックアップを保存しました');
+}
+
+function cleanImported(i) {
+  if (!i || typeof i !== 'object' || !i.id || typeof i.title !== 'string') return null;
+  const id = Number(i.id);
+  if (!Number.isFinite(id)) return null;
+  return {
+    id,
+    title: i.title,
+    memo: typeof i.memo === 'string' ? i.memo : '',
+    tags: Array.isArray(i.tags) ? i.tags.map(String) : [],
+    createdAt: typeof i.createdAt === 'string' ? i.createdAt : new Date().toISOString(),
+    ...(typeof i.updatedAt === 'string' ? { updatedAt: i.updatedAt } : {}),
+  };
+}
+
+function importIdeas(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    let imported;
+    try { imported = JSON.parse(reader.result); }
+    catch { showToast('ファイルを読み込めませんでした'); return; }
+    // 自分用の版の同期ファイル（{ ideas: [...] }）も読めるようにする
+    if (imported && !Array.isArray(imported) && Array.isArray(imported.ideas)) imported = imported.ideas;
+    if (!Array.isArray(imported)) { showToast('バックアップファイルの形式が正しくありません'); return; }
+
+    const current = loadIdeas();
+    const existingIds = new Set(current.map(i => i.id));
+    const newOnes = imported.map(cleanImported).filter(i => i && !existingIds.has(i.id));
+    const merged = current.concat(newOnes)
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    saveIdeas(merged);
+    renderAll();
+    if (newOnes.length && document.getElementById('ai-card').style.display === 'none') pickRandom();
+
+    showToast(newOnes.length ? `${newOnes.length}件のアイデアを復元しました` : '新しいアイデアはありませんでした');
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+/* ── テキスト書き出し ── */
+function exportText() {
+  const ideas = loadIdeas();
+  if (!ideas.length) { showToast('書き出すアイデアがありません'); return; }
+
+  const text = ideas.map(idea => {
+    const lines = [`■ ${idea.title}`, formatDate(idea.createdAt)];
+    if (tagsOf(idea).length) lines.push(`タグ: ${tagsOf(idea).join(', ')}`);
+    if (idea.memo) lines.push('', idea.memo);
+    return lines.join('\n');
+  }).join('\n\n----------------------------------------\n\n');
+
+  const blob = new Blob(['﻿' + text], { type: 'text/plain;charset=utf-8' });
+  offerFile(`idea-catcher_${stamp()}.txt`, blob, 'テキストを保存しました');
+}
+
+/* ── PDF書き出し（html2canvas + jsPDFで画像として組版、日本語も正しく表示） ── */
+async function exportPDF() {
+  const ideas = loadIdeas();
+  if (!ideas.length) { showToast('書き出すアイデアがありません'); return; }
+  if (!window.html2canvas || !window.jspdf) { showToast('PDF機能を読み込めませんでした。ページを開き直してください'); return; }
+
+  showToast('PDFを作成中…');
+
+  const sheet = document.createElement('div');
+  sheet.style.cssText = 'position:fixed; left:-9999px; top:0; width:700px; background:#fff; color:#1a1a2e; font-family:"Noto Serif JP", serif; padding:36px;';
+  sheet.innerHTML = `
+    <div style="font-size:20px; font-weight:500; margin-bottom:6px;">Ginsprout — Idea Catcher</div>
+    <div style="font-size:11px; color:#888; margin-bottom:28px;">書き出し日: ${formatDate(new Date().toISOString())}（全${ideas.length}件）</div>
+    ${ideas.map(idea => `
+      <div style="margin-bottom:22px; padding-bottom:18px; border-bottom:1px solid #ddd;">
+        <div style="font-size:15px; font-weight:500; margin-bottom:6px;">${escHtml(idea.title)}</div>
+        <div style="font-size:10.5px; color:#888; margin-bottom:8px;">${formatDate(idea.createdAt)}${tagsOf(idea).length ? '　／　' + tagsOf(idea).map(escHtml).join('、') : ''}</div>
+        ${idea.memo ? `<div style="font-size:12px; line-height:1.8; white-space:pre-wrap;">${escHtml(idea.memo)}</div>` : ''}
+      </div>
+    `).join('')}
+  `;
+  document.body.appendChild(sheet);
+
+  try {
+    const canvas = await html2canvas(sheet, { scale: 2, backgroundColor: '#ffffff' });
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF('p', 'pt', 'a4');
+    const pageWidth  = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const imgWidth   = pageWidth;
+    const imgHeight  = canvas.height * imgWidth / canvas.width;
+    const imgData    = canvas.toDataURL('image/png');
+
+    let heightLeft = imgHeight;
+    let position = 0;
+    pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+    heightLeft -= pageHeight;
+    while (heightLeft > 0) {
+      position = heightLeft - imgHeight;
+      pdf.addPage();
+      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeight;
+    }
+    await offerFile(`idea-catcher_${stamp()}.pdf`, pdf.output('blob'), 'PDFを保存しました');
+  } catch (e) {
+    showToast('PDFの作成に失敗しました');
+  } finally {
+    sheet.remove();
+  }
+}
+
+function escHtml(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+function renderAll() {
+  renderArchive();
+  const ideas = loadIdeas();
+  if (!ideas.length) {
+    document.getElementById('ai-card').style.display = 'none';
+    document.getElementById('no-ideas-msg').style.display = 'block';
+  } else if (document.getElementById('ai-card').style.display !== 'none') {
+    const current = ideas.find(i => i.id === currentPickId);
+    if (!current) pickRandom();
+    else renderCardTags(current);
+  }
+}
+
+/* ── 初期化 ── */
+function start() {
+  renderAngleChips();
+  renderArchive();
+  pickRandom();
+
+  // AIがこの表示で使えるかは、少しあとにわかる
+  samplePromise.then(s => { if (!s) setAiOff('この表示ではAIコメントを使えません。claude.aiにログインして開くと使えます。'); });
+
+  document.getElementById('filter-bar').addEventListener('click', e => {
+    const b = e.target.closest('.filter-chip');
+    if (b) setFilter(b.dataset.tag);
+  });
+  document.getElementById('angle-chips').addEventListener('click', e => {
+    const b = e.target.closest('.angle-chip');
+    if (b) setAngle(b.dataset.angle);
+  });
+  document.getElementById('edit-genres').addEventListener('click', e => {
+    const b = e.target.closest('.modal-genre');
+    if (b) toggleEditGenre(b.dataset.genre);
+  });
+  document.getElementById('edit-tag').addEventListener('input', renderEditGenres);
+
+  document.getElementById('edit-modal').addEventListener('click', e => {
+    if (e.target === document.getElementById('edit-modal')) closeModal();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.getElementById('edit-modal').classList.contains('show')) closeModal();
+  });
+
+  document.getElementById('inp-title').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
+      e.preventDefault();
+      document.getElementById('inp-memo').focus();
+    }
+  });
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+else start();
+</script>
