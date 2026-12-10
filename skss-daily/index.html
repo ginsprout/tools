@@ -377,9 +377,14 @@ function emptyActivityLoad(){
 function validLoad(v){ return Number.isInteger(v) && v >= 0 && v <= 4 ? v : null; }
 
 const CHECKS = [
-  { key: "mf",      emoji: "💰", label: "MF確認済み",             badge: "💰済" }, // source: future 'moneyforward-api' etc.
-  { key: "mindmap", emoji: "🧠", label: "マインドマップ確認済み", badge: "🧠済" },
+  { key: "mf",      emoji: "💰", label: "MF確認済み",             chatLabel: "MF確認",             badge: "💰済" }, // source: future 'moneyforward-api' etc.
+  { key: "mindmap", emoji: "🧠", label: "マインドマップ確認済み", chatLabel: "マインドマップ確認", badge: "🧠済" },
+  // since: この日より前のログには欄が無かったので、チェックされていない限り出力・印刷に出さない（未チェック扱いにしない）
+  { key: "aiDiary", emoji: "📓", label: "AI交換日誌に新情報を書いてもらった", chatLabel: "AI交換日誌の更新", badge: "📓済", since: "2026-12-11" },
 ];
+function checksFor(e){
+  return CHECKS.filter((c) => !c.since || e.date >= c.since || e[c.key].checked);
+}
 
 function createEmptyEntry(dateKey){
   const entry = {
@@ -1363,7 +1368,7 @@ function buildChatEntry(e){
   const lines = [`■ ${e.date} 入力（前日 ${prev} の活動記録）`];
   for (const c of categoriesFor(e, "report")) lines.push(c.levelKey ? chatLevelLine(e, c) : chatListLine(e, c));
   lines.push(chatLoadLine(e));
-  for (const c of CHECKS) lines.push(`${c.label.replace(/済み$/, "")}：${e[c.key].checked ? "済" : "未チェック"}`);
+  for (const c of checksFor(e)) lines.push(`${c.chatLabel}：${e[c.key].checked ? "済" : "未チェック"}`);
   const type = goalTypesText(e);
   lines.push(`今日（${e.date}）の着地点${type}：${e.todayGoal.trim() ? e.todayGoal.trim() : "未記入"}`);
   lines.push(`メモ：${e.memo.trim() ? e.memo.trim() : "未記入"}`);
@@ -1462,7 +1467,7 @@ function buildPrintableHtml(month){
       return `<div class="cat"><h3>${c.emoji} ${esc(c.label)}${level}</h3>${body}</div>`;
     }).join("");
     const loadHtml = ACTIVITY_DOMAINS.map((d) => `${d.emoji}${esc(d.short)} ${e.activityLoad[d.key] === null ? "−" : e.activityLoad[d.key]}`).join("　");
-    const checksHtml = CHECKS.map((c) => `<span>${c.emoji} ${esc(c.label)}：${e[c.key].checked ? "✓" : "−"}</span>`).join("　");
+    const checksHtml = checksFor(e).map((c) => `<span>${c.emoji} ${esc(c.label)}：${e[c.key].checked ? "✓" : "−"}</span>`).join("　");
     const goalType = goalTypesText(e);
     return `
       <section class="entry">
