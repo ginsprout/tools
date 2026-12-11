@@ -223,11 +223,19 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 const LOCAL_KEY = 'ginsprout_topics_v1';
 const DRAFT_KEY = 'ginsprout_topics_draft_v1';
 
+// 最初に出すジャンル（誰が開いても同じ）。自分用のジャンルは「ジャンルを編集」で作る
 const DEFAULT_GENRES = [
-  { id: 'gin',      name: 'GINsprout',  sub: 'デザイン・AI・効率化', color: '#2f8f5b' },
-  { id: 'shizuku',  name: '終焉の雫',    sub: '小説・創作',          color: '#4256b8' },
-  { id: 'hattatsu', name: '発達支援',    sub: '高橋ゆむ',            color: '#dd5f3a' },
-  { id: 'etc',      name: 'その他',      sub: '',                    color: '#7d8580' },
+  { id: 'work',   name: '仕事・ビジネス', sub: '', color: '#2f6fa8' },
+  { id: 'life',   name: '暮らし・子育て', sub: '', color: '#d0702e' },
+  { id: 'create', name: '創作・趣味',     sub: '', color: '#8a4fb0' },
+  { id: 'learn',  name: '学び・気づき',   sub: '', color: '#2f8f5b' },
+  { id: 'etc',    name: 'その他',         sub: '', color: '#7d8580' },
+];
+// 以前の最初のジャンル。これに入れたネタが残っているブラウザでは、ジャンルごと残す
+const LEGACY_GENRES = [
+  { id: 'gin',      name: 'GINsprout', sub: 'デザイン・AI・効率化', color: '#2f8f5b' },
+  { id: 'shizuku',  name: '終焉の雫',   sub: '小説・創作',          color: '#4256b8' },
+  { id: 'hattatsu', name: '発達支援',   sub: '高橋ゆむ',            color: '#dd5f3a' },
 ];
 const MEDIA = ['note', 'コラム', 'SNS', 'ブログ', 'その他'];
 const STATUS = ['ネタ', '構想中', '執筆中', '公開済み'];
@@ -236,7 +244,7 @@ let genres = DEFAULT_GENRES.slice();
 let topics = [];              // {id,title,memo,genre,medium,status,link,created,updated}
 let deleted = [];             // {id,deletedAt}  同期で別端末の古いコピーから復活しないように
 let genresUpdated = 0;        // ジャンルを最後に直した時刻（同期で新しい方を使う）
-let pickGenre = 'gin';
+let pickGenre = DEFAULT_GENRES[0].id;
 let editingId = null;
 let view = { genre: 'all', status: 'all', medium: 'all', q: '', sort: 'new' };
 let openIds = new Set();
@@ -354,7 +362,19 @@ function filtered() {
   return list;
 }
 
+// ネタが入っているのにジャンル一覧にない以前のジャンルを、「その他」の前に足す（表示だけ。保存はジャンル編集のとき）
+function keepLegacyGenres() {
+  const used = new Set(topics.map(t => t.genre));
+  for (const g of LEGACY_GENRES) {
+    if (!used.has(g.id) || genres.some(x => x.id === g.id)) continue;
+    const i = genres.findIndex(x => x.id === 'etc');
+    genres = [...genres.slice(0, i < 0 ? genres.length : i), { ...g }, ...genres.slice(i < 0 ? genres.length : i)];
+  }
+}
+
 function render() {
+  keepLegacyGenres();
+  if (!genres.some(g => g.id === pickGenre)) pickGenre = genres[0].id;
   // 入力のジャンル
   $('genre-pick').innerHTML = genres.map(g => genreChip(g, g.id === pickGenre, `data-pick="${esc(g.id)}"`)).join('');
 
@@ -565,12 +585,13 @@ $('add-genre').addEventListener('click', () => {
 });
 $('save-genres').addEventListener('click', async () => {
   const list = draftGenres.filter(g => g.name.trim()).map(g => ({ ...g, name: g.name.trim(), sub: (g.sub || '').trim() }));
-  if (!list.some(g => g.id === 'etc')) list.push({ ...DEFAULT_GENRES[3] });
+  if (!list.some(g => g.id === 'etc')) list.push({ ...DEFAULT_GENRES.find(g => g.id === 'etc') });
   // 消したジャンルのネタは「その他」へ
   const ids = new Set(list.map(g => g.id));
   const orphans = topics.filter(t => !ids.has(t.genre));
-  await store.putGenres(list);
+  // 先にネタを移してから一覧を保存する（逆だと、消した以前のジャンルが表示に戻ってしまう）
   for (const t of orphans) await store.put({ ...t, genre: 'etc', updated: Date.now() });
+  await store.putGenres(list);
   if (!ids.has(pickGenre)) pickGenre = list[0].id;
   $('dlg-genres').close();
   toast('ジャンルを保存しました' + (orphans.length ? `（${orphans.length}件を「その他」へ）` : ''));
