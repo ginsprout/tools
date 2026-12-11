@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Topic Catcher</title>
+<meta name="claude:search" content="noteやコラムのネタを書きとめるメモ帳。ネタをジャンル別に登録し、媒体と進み具合（ネタ・構想中・執筆中・公開済み）で整理して、検索や絞り込み、Markdownでの書き出しができる。白地に色分けされたジャンルのカードが並ぶ、ネタ帳・ブログネタ管理ツール。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#121513);--panel:light-dark(#f3f1ec,#1c201d);--line:light-dark(#dedad2,#2f3530);
+  --ink:light-dark(#1b211e,#eceee9);--soft:light-dark(#5d645f,#a5aca6);--brand:light-dark(#1f5c3f,#8fd3ac);
+  --accent:light-dark(#e2572c,#ff8a63);--field:light-dark(#ffffff,#161a17)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 'Zen Kaku Gothic New','Hiragino Sans','Yu Gothic',sans-serif;overflow-x:clip}
+.band{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1100px;margin:0 auto}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+header.band{background:var(--brand);color:light-dark(#fff,#0f1a14);padding-block:22px 20px}
+header .wrap{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 20px}
+h1{margin:0;font-size:clamp(32px,6vw,46px);line-height:1.05;font-weight:900;letter-spacing:.01em}
+header p{margin:6px 0 0;font-size:15px;opacity:.85}
+#sync{font-size:13px;opacity:.85}
+
+/* 入力 */
+.capture{background:var(--panel);padding-block:20px 22px;border-bottom:1px solid var(--line)}
+form{display:grid;gap:12px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.row>*{flex:1 1 200px}
+label.f{display:grid;gap:4px;font-size:13px;color:var(--soft);font-weight:500}
+input[type=text],input[type=search],input[type=url],textarea,select{width:100%;font-size:16px;padding:10px 12px;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--field)}
+#t-title{font-size:19px;font-weight:700}
+textarea{resize:vertical;min-height:84px;line-height:1.7}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--field);cursor:pointer;font-size:15px;font-weight:500}
+.chip .dot{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}
+.chip[aria-pressed=true]{border-color:var(--c,var(--ink));background:color-mix(in srgb,var(--c,var(--ink)) 14%,var(--field));font-weight:700}
+.chip .n{font-size:13px;color:var(--soft);font-weight:500}
+.chip.add{border-style:dashed;color:var(--soft)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{min-height:44px;padding:8px 18px;border-radius:8px;border:1.5px solid var(--line);background:var(--field);cursor:pointer;font-weight:700;font-size:15px}
+.btn.main{background:var(--accent);border-color:var(--accent);color:#fff;padding-inline:26px}
+.btn.quiet{border-color:transparent;background:none;color:var(--soft);font-weight:500}
+.hint{font-size:13px;color:var(--soft)}
+.more{font-size:14px;color:var(--soft)}
+.more summary{cursor:pointer;min-height:32px}
+
+/* 一覧 */
+.list{padding-block:22px 60px}
+.tools{display:grid;gap:12px;margin-bottom:18px}
+.tools .row>*{flex:1 1 160px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:40px;padding:4px 14px;border-radius:999px;border:1px solid var(--line);background:none;cursor:pointer;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.summary{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin:4px 0 2px}
+.summary span{background:var(--c)}
+.count{font-size:14px;color:var(--soft)}
+
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.card{border:1px solid var(--line);border-radius:12px;padding:16px 16px 12px;background:var(--bg);display:flex;flex-direction:column;gap:8px;border-top:6px solid var(--c)}
+.card.done{opacity:.72}
+.card h3{margin:0;font-size:18px;line-height:1.4;font-weight:700;overflow-wrap:anywhere}
+.card .memo{margin:0;font-size:15px;color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.card.open .memo{display:block}
+.card a{color:var(--brand);font-size:14px;overflow-wrap:anywhere}
+.meta{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;color:var(--soft)}
+.g{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--ink)}
+.g::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c)}
+.foot{display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:6px;border-top:1px dashed var(--line)}
+.foot select{width:auto;min-height:40px;padding:4px 8px;font-size:14px;flex:1}
+.foot button{min-height:40px;min-width:44px;padding:4px 10px;border:none;background:none;cursor:pointer;color:var(--soft);font-size:14px;border-radius:6px}
+.foot button:hover{background:var(--panel);color:var(--ink)}
+.empty{border:2px dashed var(--line);border-radius:14px;padding:28px 22px;text-align:center;color:var(--soft)}
+.empty strong{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
+.empty .chips{justify-content:center;margin-top:14px}
+
+.io{margin-top:36px;padding-top:18px;border-top:1px solid var(--line);display:grid;gap:10px}
+.io h2{margin:0;font-size:17px}
+.note{background:color-mix(in srgb,var(--accent) 12%,var(--bg));border:1px solid var(--accent);border-radius:8px;padding:10px 14px;font-size:14px}
+
+dialog{border:none;border-radius:14px;padding:0;width:min(560px,calc(100vw - 24px));background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+.dlg{padding:20px;display:grid;gap:12px}
+.dlg h2{margin:0;font-size:20px}
+.grow{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;align-items:center}
+.grow input[type=color]{width:44px;height:44px;border:1px solid var(--line);border-radius:8px;padding:2px;background:var(--field)}
+.grow input[type=text]{min-height:44px}
+.grow button{min-height:44px;border:none;background:none;cursor:pointer;color:var(--soft);font-size:18px}
+@media(max-width:520px){.grow{grid-template-columns:44px minmax(0,1fr) 44px}.grow .sub{grid-column:2/3}}
+
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;border-radius:10px;display:flex;gap:12px;align-items:center;font-size:15px;max-width:calc(100vw - 32px);z-index:10}
+#toast[hidden]{display:none}
+#toast button{min-height:40px;border:none;border-radius:6px;padding:4px 12px;background:var(--accent);color:#fff;font-weight:700;cursor:pointer}
+@media(prefers-reduced-motion:no-preference){.card{transition:border-color .2s}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div>
+      <h1>Topic Catcher</h1>
+      <p>note・コラムのネタ帳。思いついたら、ジャンルを選んで投げ込むだけ。</p>
+    </div>
+    <span id="sync">読み込み中…</span>
+  </div>
+</header>
+
+<section class="capture band">
+  <div class="wrap">
+    <form id="form" autocomplete="off">
+      <label class="f">ネタ（タイトル・ひとこと）
+        <input type="text" id="t-title" placeholder="例：AIに「やらないことリスト」を作らせたら仕事が軽くなった話" required>
+      </label>
+      <div>
+        <div class="hint" style="margin-bottom:6px">ジャンル</div>
+        <div class="chips" id="genre-pick"></div>
+      </div>
+      <label class="f">メモ（切り口・きっかけ・書きたいこと）
+        <textarea id="t-memo" placeholder="なぜ書きたい？誰に届けたい？入れたいエピソードは？"></textarea>
+      </label>
+      <details class="more" id="more">
+        <summary>媒体・状態・参考リンク</summary>
+        <div class="row" style="margin-top:8px">
+          <label class="f">媒体<select id="t-medium"></select></label>
+          <label class="f">状態<select id="t-status"></select></label>
+          <label class="f">参考リンク<input type="url" id="t-link" placeholder="https://"></label>
+        </div>
+      </details>
+      <div class="actions">
+        <button class="btn main" type="submit" id="save">ネタを保存</button>
+        <button class="btn quiet" type="button" id="cancel" hidden>編集をやめる</button>
+        <span class="hint">⌘ / Ctrl + Enter でも保存</span>
+      </div>
+    </form>
+  </div>
+</section>
+
+<main class="list band">
+  <div class="wrap">
+    <div id="notice" class="note" hidden></div>
+    <div class="tools">
+      <div class="chips" id="genre-filter"></div>
+      <div class="summary" id="bar" aria-hidden="true"></div>
+      <div class="row">
+        <input type="search" id="q" placeholder="ネタを検索">
+        <select id="f-medium" aria-label="媒体で絞り込む"></select>
+        <select id="sort" aria-label="並び順">
+          <option value="new">新しい順</option>
+          <option value="upd">更新順</option>
+          <option value="old">古い順</option>
+        </select>
+      </div>
+      <div class="seg" id="status-filter"></div>
+      <div class="count" id="count"></div>
+    </div>
+    <div id="cards"></div>
+
+    <section class="io">
+      <h2>書き出し・バックアップ</h2>
+      <div class="actions">
+        <button class="btn" type="button" id="copy-md">表示中のネタをMarkdownでコピー</button>
+        <button class="btn" type="button" id="copy-json">バックアップ（JSON）をコピー</button>
+        <button class="btn" type="button" id="open-import">バックアップから読み込む</button>
+        <button class="btn" type="button" id="open-genres">ジャンルを編集</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<dialog id="dlg-genres">
+  <form class="dlg" method="dialog" id="genre-form">
+    <h2>ジャンルを編集</h2>
+    <div class="hint">色・名前・補足を変えられます。ネタが入っているジャンルを消すと、そのネタは「その他」に移ります。</div>
+    <div id="genre-rows" style="display:grid;gap:8px"></div>
+    <button class="btn" type="button" id="add-genre">＋ ジャンルを追加</button>
+    <div class="actions" style="justify-content:flex-end">
+      <button class="btn quiet" value="cancel" formnovalidate>やめる</button>
+      <button class="btn main" type="button" id="save-genres">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-import">
+  <div class="dlg">
+    <h2>バックアップから読み込む</h2>
+    <div class="hint">コピーしておいたJSONを貼るか、ファイルを選んでください。同じネタは上書きし、ないネタは追加します（今あるネタは消えません）。</div>
+    <textarea id="import-text" rows="6" placeholder='{"topics":[...]}'></textarea>
+    <input type="file" id="import-file" accept=".json,application/json">
+    <div class="actions" style="justify-content:flex-end">
+      <button class="btn quiet" type="button" id="import-cancel">やめる</button>
+      <button class="btn main" type="button" id="import-go">読み込む</button>
+    </div>
+  </div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite" hidden><span id="toast-msg"></span><button type="button" id="toast-undo" hidden>元に戻す</button></div>
+
+<script>
+{
+const LOCAL_KEY = 'ginsprout_topics_v1';
+const DRAFT_KEY = 'ginsprout_topics_draft_v1';
+
+const DEFAULT_GENRES = [
+  { id: 'gin',      name: 'GINsprout',  sub: 'デザイン・AI・効率化', color: '#2f8f5b' },
+  { id: 'shizuku',  name: '終焉の雫',    sub: '小説・創作',          color: '#4256b8' },
+  { id: 'hattatsu', name: '発達支援',    sub: '高橋ゆむ',            color: '#dd5f3a' },
+  { id: 'etc',      name: 'その他',      sub: '',                    color: '#7d8580' },
+];
+const MEDIA = ['note', 'コラム', 'SNS', 'ブログ', 'その他'];
+const STATUS = ['ネタ', '構想中', '執筆中', '公開済み'];
+
+let genres = DEFAULT_GENRES.slice();
+let topics = [];              // {id,title,memo,genre,medium,status,link,created,updated}
+let pickGenre = 'gin';
+let editingId = null;
+let view = { genre: 'all', status: 'all', medium: 'all', q: '', sort: 'new' };
+let openIds = new Set();
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const gOf = id => genres.find(g => g.id === id) || genres.find(g => g.id === 'etc') || genres[genres.length - 1];
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const fmt = t => { const d = new Date(t); return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}`; };
+
+/* ── 保存先：Claudeのアーティファクトなら db（どの端末でも同じ）、それ以外はこのブラウザ ── */
+const store = {
+  mode: 'loading', db: null,
+  async init() {
+    let db = null;
+    if (window.claude?.use) {
+      try { db = await window.claude.use('db'); } catch { db = null; }
+    }
+    if (db) {
+      this.mode = 'db'; this.db = db;
+      setSync('読み込み中…');
+      const timer = setTimeout(() => setSync('まだ読み込み中です。通信を確認してください'), 10000);
+      db.collection('topics').onSnapshot(snap => {
+        clearTimeout(timer);
+        topics = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        setSync('Claudeに保存（どの端末からでも同じネタ帳）');
+        render();
+      }, () => { clearTimeout(timer); setSync('読み込めませんでした。ページを開き直してください'); });
+      db.doc('meta/genres').onSnapshot(snap => {
+        if (snap.exists && Array.isArray(snap.data().list) && snap.data().list.length) {
+          genres = snap.data().list.map(g => ({ ...g }));
+          if (!genres.some(g => g.id === pickGenre)) pickGenre = genres[0].id;
+          render();
+        }
+      }, () => {});
+    } else {
+      this.mode = 'local';
+      try {
+        const raw = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null');
+        if (raw) { topics = raw.topics || []; if (raw.genres?.length) genres = raw.genres; }
+        setSync('このブラウザに保存');
+      } catch {
+        this.mode = 'memory';
+        setSync('保存できない表示です');
+        showNotice('この表示ではネタを保存できません。閉じる前に「バックアップ（JSON）をコピー」で控えてください。');
+      }
+      render();
+    }
+  },
+  saveLocal() {
+    if (this.mode !== 'local') return;
+    try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ topics, genres })); }
+    catch { showNotice('ブラウザへの保存に失敗しました。バックアップをコピーしておいてください。'); }
+  },
+  async put(t) {
+    const i = topics.findIndex(x => x.id === t.id);
+    if (i >= 0) topics[i] = t; else topics.push(t);
+    render();
+    if (this.mode === 'db') {
+      try { await this.db.doc('topics/' + t.id).set(t); } catch { fail(); }
+    } else this.saveLocal();
+  },
+  async remove(id) {
+    topics = topics.filter(x => x.id !== id);
+    render();
+    if (this.mode === 'db') {
+      try { await this.db.doc('topics/' + id).delete(); } catch { fail(); }
+    } else this.saveLocal();
+  },
+  async putGenres(list) {
+    genres = list;
+    if (this.mode === 'db') {
+      try { await this.db.doc('meta/genres').set({ list }); } catch { fail(); }
+    } else this.saveLocal();
+    render();
+  },
+};
+function fail() { toast('保存できませんでした。通信を確認して、もう一度お試しください'); }
+function setSync(t) { $('sync').textContent = t; }
+function showNotice(t) { $('notice').textContent = t; $('notice').hidden = !t; }
+
+/* ── トースト（取り消し付き） ── */
+let toastTimer, undoFn = null;
+function toast(msg, undo) {
+  $('toast-msg').textContent = msg;
+  undoFn = undo || null;
+  $('toast-undo').hidden = !undo;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; undoFn = null; }, undo ? 7000 : 3000);
+}
+$('toast-undo').addEventListener('click', () => { const f = undoFn; $('toast').hidden = true; undoFn = null; f && f(); });
+
+/* ── 描画 ── */
+function genreChip(g, pressed, attr, count) {
+  const n = count === undefined ? '' : ` <span class="n">${count}</span>`;
+  return `<button type="button" class="chip" style="--c:${esc(g.color)}" aria-pressed="${pressed}" ${attr}>
+    <span class="dot"></span>${esc(g.name)}${g.sub ? `<span class="n">${esc(g.sub)}</span>` : ''}${n}</button>`;
+}
+
+function filtered() {
+  const q = view.q.trim().toLowerCase();
+  const list = topics.filter(t =>
+    (view.genre === 'all' || gOf(t.genre).id === view.genre) &&
+    (view.status === 'all' || t.status === view.status) &&
+    (view.medium === 'all' || t.medium === view.medium) &&
+    (!q || (t.title + ' ' + (t.memo || '')).toLowerCase().includes(q)));
+  const key = view.sort === 'upd' ? 'updated' : 'created';
+  list.sort((a, b) => view.sort === 'old' ? a.created - b.created : (b[key] || 0) - (a[key] || 0));
+  return list;
+}
+
+function render() {
+  // 入力のジャンル
+  $('genre-pick').innerHTML = genres.map(g => genreChip(g, g.id === pickGenre, `data-pick="${esc(g.id)}"`)).join('');
+
+  // 絞り込み
+  const counts = {};
+  topics.forEach(t => { const id = gOf(t.genre).id; counts[id] = (counts[id] || 0) + 1; });
+  if (view.genre !== 'all' && !genres.some(g => g.id === view.genre)) view.genre = 'all';
+  $('genre-filter').innerHTML =
+    `<button type="button" class="chip" aria-pressed="${view.genre === 'all'}" data-fg="all">すべて <span class="n">${topics.length}</span></button>` +
+    genres.map(g => genreChip(g, view.genre === g.id, `data-fg="${esc(g.id)}"`, counts[g.id] || 0)).join('');
+  $('bar').innerHTML = topics.length
+    ? genres.filter(g => counts[g.id]).map(g => `<span style="--c:${esc(g.color)};width:${counts[g.id] / topics.length * 100}%" title="${esc(g.name)} ${counts[g.id]}件"></span>`).join('')
+    : '';
+  $('status-filter').innerHTML = ['all', ...STATUS].map(s => {
+    const n = s === 'all' ? '' : ` ${topics.filter(t => t.status === s).length}`;
+    return `<button type="button" aria-pressed="${view.status === s}" data-fs="${esc(s)}">${s === 'all' ? 'すべての状態' : esc(s) + n}</button>`;
+  }).join('');
+
+  // 一覧
+  const list = filtered();
+  $('count').textContent = topics.length ? `${list.length} 件を表示中（全 ${topics.length} 件）` : '';
+  if (store.mode === 'loading') { $('cards').innerHTML = ''; return; }
+  if (!topics.length) {
+    $('cards').innerHTML = `<div class="empty"><strong>まだネタがありません</strong>
+      上の欄にひとこと書いて「ネタを保存」。ジャンルはあとから増やせます。
+      <div class="chips">${genres.map(g => genreChip(g, false, 'disabled')).join('')}</div></div>`;
+    return;
+  }
+  if (!list.length) { $('cards').innerHTML = `<div class="empty"><strong>条件に合うネタはありません</strong>絞り込みや検索語を変えてみてください。</div>`; return; }
+  $('cards').innerHTML = list.map(t => {
+    const g = gOf(t.genre);
+    const link = /^https:\/\//.test(t.link || '') ? `<a href="${esc(t.link)}" target="_blank" rel="noopener">${esc(t.link)}</a>` : '';
+    return `<article class="card${t.status === '公開済み' ? ' done' : ''}${openIds.has(t.id) ? ' open' : ''}" style="--c:${esc(g.color)}" data-id="${esc(t.id)}">
+      <div class="meta"><span class="g">${esc(g.name)}</span><span>${esc(t.medium || '')}</span><span>${fmt(t.created)}</span></div>
+      <h3>${esc(t.title)}</h3>
+      ${t.memo ? `<p class="memo">${esc(t.memo)}</p>` : ''}
+      ${link}
+      <div class="foot">
+        <select data-st aria-label="状態">${STATUS.map(s => `<option${s === t.status ? ' selected' : ''}>${s}</option>`).join('')}</select>
+        ${t.memo && t.memo.length > 120 ? `<button type="button" data-act="more">${openIds.has(t.id) ? 'たたむ' : '全文'}</button>` : ''}
+        <button type="button" data-act="edit">編集</button>
+        <button type="button" data-act="del" aria-label="削除">削除</button>
+      </div></article>`;
+  }).join('');
+}
+
+/* ── 入力フォーム ── */
+function fillSelect(el, items, all) {
+  el.innerHTML = (all ? `<option value="all">${all}</option>` : '') + items.map(v => `<option>${esc(v)}</option>`).join('');
+}
+fillSelect($('t-medium'), MEDIA);
+fillSelect($('t-status'), STATUS);
+fillSelect($('f-medium'), MEDIA, 'すべての媒体');
+
+function resetForm() {
+  editingId = null;
+  $('form').reset();
+  $('t-medium').value = 'note'; $('t-status').value = 'ネタ';
+  $('save').textContent = 'ネタを保存';
+  $('cancel').hidden = true;
+  try { localStorage.removeItem(DRAFT_KEY); } catch {}
+}
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const title = $('t-title').value.trim();
+  if (!title) { $('t-title').focus(); return; }
+  const now = Date.now();
+  const old = topics.find(t => t.id === editingId);
+  const t = {
+    id: old ? old.id : newId(), title, memo: $('t-memo').value.trim(), genre: pickGenre,
+    medium: $('t-medium').value, status: $('t-status').value, link: $('t-link').value.trim(),
+    created: old ? old.created : now, updated: now,
+  };
+  const wasEdit = !!old;
+  resetForm();
+  await store.put(t);
+  toast(wasEdit ? 'ネタを更新しました' : `「${gOf(t.genre).name}」にネタを保存しました`);
+  $('t-title').focus();
+});
+$('form').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('form').requestSubmit(); }
+});
+$('cancel').addEventListener('click', resetForm);
+$('genre-pick').addEventListener('click', e => {
+  const b = e.target.closest('[data-pick]'); if (!b) return;
+  pickGenre = b.dataset.pick; render(); saveDraft();
+});
+
+// 書きかけを覚えておく
+function saveDraft() {
+  if (editingId) return;
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ title: $('t-title').value, memo: $('t-memo').value, genre: pickGenre })); } catch {}
+}
+$('t-title').addEventListener('input', saveDraft);
+$('t-memo').addEventListener('input', saveDraft);
+try {
+  const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+  if (d) { $('t-title').value = d.title || ''; $('t-memo').value = d.memo || ''; if (d.genre) pickGenre = d.genre; }
+} catch {}
+$('t-medium').value = 'note'; $('t-status').value = 'ネタ';
+
+/* ── 一覧の操作 ── */
+$('genre-filter').addEventListener('click', e => { const b = e.target.closest('[data-fg]'); if (b) { view.genre = b.dataset.fg; render(); } });
+$('status-filter').addEventListener('click', e => { const b = e.target.closest('[data-fs]'); if (b) { view.status = b.dataset.fs; render(); } });
+$('q').addEventListener('input', e => { view.q = e.target.value; render(); });
+$('f-medium').addEventListener('change', e => { view.medium = e.target.value; render(); });
+$('sort').addEventListener('change', e => { view.sort = e.target.value; render(); });
+
+$('cards').addEventListener('change', e => {
+  if (!e.target.matches('[data-st]')) return;
+  const t = topics.find(x => x.id === e.target.closest('.card').dataset.id);
+  if (t) store.put({ ...t, status: e.target.value, updated: Date.now() });
+});
+$('cards').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const t = topics.find(x => x.id === b.closest('.card').dataset.id); if (!t) return;
+  if (b.dataset.act === 'more') { openIds.has(t.id) ? openIds.delete(t.id) : openIds.add(t.id); render(); }
+  if (b.dataset.act === 'edit') {
+    editingId = t.id;
+    $('t-title').value = t.title; $('t-memo').value = t.memo || '';
+    $('t-medium').value = t.medium || 'note'; $('t-status').value = t.status || 'ネタ'; $('t-link').value = t.link || '';
+    pickGenre = gOf(t.genre).id;
+    $('more').open = true;
+    $('save').textContent = '更新する'; $('cancel').hidden = false;
+    render();
+    $('form').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    $('t-title').focus({ preventScroll: true });
+  }
+  if (b.dataset.act === 'del') {
+    store.remove(t.id);
+    toast('ネタを削除しました', () => store.put(t));
+  }
+});
+
+/* ── 書き出し ── */
+async function copy(text, msg) {
+  try { await navigator.clipboard.writeText(text); toast(msg); }
+  catch { toast('コピーできませんでした'); }
+}
+$('copy-md').addEventListener('click', () => {
+  const list = filtered();
+  if (!list.length) { toast('コピーするネタがありません'); return; }
+  const md = genres.map(g => {
+    const items = list.filter(t => gOf(t.genre).id === g.id);
+    if (!items.length) return '';
+    return `## ${g.name}${g.sub ? `（${g.sub}）` : ''}\n\n` + items.map(t =>
+      `- **${t.title}**［${t.medium || ''}／${t.status}］${t.link ? ` ${t.link}` : ''}` +
+      (t.memo ? '\n' + t.memo.split('\n').map(l => '  ' + l).join('\n') : '')).join('\n') + '\n';
+  }).filter(Boolean).join('\n');
+  copy(`# Topic Catcher ネタ一覧（${fmt(Date.now())}）\n\n${md}`, `${list.length}件をMarkdownでコピーしました`);
+});
+$('copy-json').addEventListener('click', () =>
+  copy(JSON.stringify({ app: 'topic-catcher', version: 1, genres, topics }, null, 1), `バックアップ（${topics.length}件）をコピーしました`));
+
+$('open-import').addEventListener('click', () => { $('import-text').value = ''; $('import-file').value = ''; $('dlg-import').showModal(); });
+$('import-cancel').addEventListener('click', () => $('dlg-import').close());
+$('import-file').addEventListener('change', async e => { const f = e.target.files[0]; if (f) $('import-text').value = await f.text(); });
+$('import-go').addEventListener('click', async () => {
+  let data;
+  try { data = JSON.parse($('import-text').value); } catch { toast('JSONとして読めませんでした'); return; }
+  const list = Array.isArray(data) ? data : data.topics;
+  if (!Array.isArray(list)) { toast('ネタが見つかりませんでした'); return; }
+  if (Array.isArray(data.genres) && data.genres.length) {
+    const merged = genres.slice();
+    data.genres.forEach(g => { if (g?.id && !merged.some(x => x.id === g.id)) merged.push({ id: String(g.id), name: String(g.name || g.id), sub: String(g.sub || ''), color: /^#[0-9a-f]{6}$/i.test(g.color) ? g.color : '#7d8580' }); });
+    await store.putGenres(merged);
+  }
+  let n = 0;
+  for (const r of list) {
+    if (!r || !r.title) continue;
+    await store.put({
+      id: String(r.id || newId()).replace(/[^\w-]/g, '') || newId(), title: String(r.title), memo: String(r.memo || ''),
+      genre: String(r.genre || 'etc'), medium: MEDIA.includes(r.medium) ? r.medium : 'その他',
+      status: STATUS.includes(r.status) ? r.status : 'ネタ', link: String(r.link || ''),
+      created: Number(r.created) || Date.now(), updated: Number(r.updated) || Date.now(),
+    });
+    n++;
+  }
+  $('dlg-import').close();
+  toast(`${n}件のネタを読み込みました`);
+});
+
+/* ── ジャンル編集 ── */
+let draftGenres = [];
+function genreRows() {
+  $('genre-rows').innerHTML = draftGenres.map((g, i) => `<div class="grow" data-i="${i}">
+    <input type="color" value="${esc(g.color)}" aria-label="色" data-k="color">
+    <input type="text" value="${esc(g.name)}" placeholder="ジャンル名" aria-label="ジャンル名" data-k="name">
+    <input type="text" class="sub" value="${esc(g.sub || '')}" placeholder="補足（任意）" aria-label="補足" data-k="sub">
+    ${g.id === 'etc' ? '<span></span>' : `<button type="button" data-del aria-label="${esc(g.name)}を削除">✕</button>`}
+  </div>`).join('');
+}
+$('open-genres').addEventListener('click', () => { draftGenres = genres.map(g => ({ ...g })); genreRows(); $('dlg-genres').showModal(); });
+$('genre-rows').addEventListener('input', e => {
+  const k = e.target.dataset.k; if (!k) return;
+  draftGenres[+e.target.closest('.grow').dataset.i][k] = e.target.value;
+});
+$('genre-rows').addEventListener('click', e => {
+  if (!e.target.closest('[data-del]')) return;
+  draftGenres.splice(+e.target.closest('.grow').dataset.i, 1); genreRows();
+});
+$('add-genre').addEventListener('click', () => {
+  const palette = ['#b8436d', '#2a8a9e', '#c28a12', '#6b4fb0', '#3d7a2a'];
+  draftGenres.splice(Math.max(draftGenres.length - 1, 0), 0, { id: 'g' + newId(), name: '', sub: '', color: palette[draftGenres.length % palette.length] });
+  genreRows();
+  $('genre-rows').querySelectorAll('[data-k=name]')[Math.max(draftGenres.length - 2, 0)].focus();
+});
+$('save-genres').addEventListener('click', async () => {
+  const list = draftGenres.filter(g => g.name.trim()).map(g => ({ ...g, name: g.name.trim(), sub: (g.sub || '').trim() }));
+  if (!list.some(g => g.id === 'etc')) list.push({ ...DEFAULT_GENRES[3] });
+  // 消したジャンルのネタは「その他」へ
+  const ids = new Set(list.map(g => g.id));
+  const orphans = topics.filter(t => !ids.has(t.genre));
+  await store.putGenres(list);
+  for (const t of orphans) await store.put({ ...t, genre: 'etc', updated: Date.now() });
+  if (!ids.has(pickGenre)) pickGenre = list[0].id;
+  $('dlg-genres').close();
+  toast('ジャンルを保存しました' + (orphans.length ? `（${orphans.length}件を「その他」へ）` : ''));
+});
+
+render();
+store.init();
+}
+</script>
+</body>
+</html>
