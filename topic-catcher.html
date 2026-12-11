@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Topic Catcher</title>
-<meta name="claude:search" content="noteやコラムのネタを書きとめるメモ帳。ネタをジャンル別に登録し、媒体と進み具合（ネタ・構想中・執筆中・公開済み）で整理して、検索や絞り込み、Markdownでの書き出しができる。白地に色分けされたジャンルのカードが並ぶ、ネタ帳・ブログネタ管理ツール。">
+<meta name="claude:search" content="noteやコラムのネタを書きとめるメモ帳。ネタをジャンル別に登録し、媒体と進み具合（ネタ・構想中・執筆中・公開済み）で整理して、検索や絞り込み、Markdownでの書き出しや、端末どうしの同期ができる。白地に色分けされたジャンルのカードが並ぶ、ネタ帳・ブログネタ管理ツール。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -169,6 +169,24 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
         <button class="btn" type="button" id="open-genres">ジャンルを編集</button>
       </div>
     </section>
+
+    <section class="io" id="gh" hidden>
+      <h2>GitHub同期</h2>
+      <div id="gh-off">
+        <p class="hint" style="margin:0 0 10px">Idea Catcher・SKSS日報で使っているGitHubのトークンを貼ると、Macとスマホで同じネタ帳を使えます。トークンはこのブラウザの中だけに保存されます。<br>同じブラウザでIdea Catcherなどをもう接続済みなら、自動でつながります。</p>
+        <div class="row">
+          <input type="password" id="gh-token" placeholder="github_pat_… を貼り付け" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="GitHubのトークン">
+          <button class="btn main" type="button" id="gh-connect" style="flex:0 0 auto">接続する</button>
+        </div>
+      </div>
+      <div id="gh-on" hidden>
+        <p class="hint" style="margin:0 0 10px">GitHub連携中。開いたときに読み込み、ネタを追加・編集・削除するたびにGitHubへ保存します。</p>
+        <div class="actions">
+          <button class="btn" type="button" id="gh-load">↻ 今すぐ読み込む</button>
+          <button class="btn quiet" type="button" id="gh-clear">トークンを消す</button>
+        </div>
+      </div>
+    </section>
   </div>
 </main>
 
@@ -216,6 +234,8 @@ const STATUS = ['ネタ', '構想中', '執筆中', '公開済み'];
 
 let genres = DEFAULT_GENRES.slice();
 let topics = [];              // {id,title,memo,genre,medium,status,link,created,updated}
+let deleted = [];             // {id,deletedAt}  同期で別端末の古いコピーから復活しないように
+let genresUpdated = 0;        // ジャンルを最後に直した時刻（同期で新しい方を使う）
 let pickGenre = 'gin';
 let editingId = null;
 let view = { genre: 'all', status: 'all', medium: 'all', q: '', sort: 'new' };
@@ -256,8 +276,11 @@ const store = {
       this.mode = 'local';
       try {
         const raw = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null');
-        if (raw) { topics = raw.topics || []; if (raw.genres?.length) genres = raw.genres; }
-        setSync('このブラウザに保存');
+        if (raw) { topics = raw.topics || []; if (raw.genres?.length) genres = raw.genres; deleted = raw.deleted || []; genresUpdated = raw.genresUpdated || 0; }
+        setSync(Sync.connected() ? 'このブラウザ＋GitHubに保存' : 'このブラウザに保存');
+        $('gh').hidden = false;
+        renderGh();
+        if (Sync.connected()) Sync.load();
       } catch {
         this.mode = 'memory';
         setSync('保存できない表示です');
@@ -268,7 +291,7 @@ const store = {
   },
   saveLocal() {
     if (this.mode !== 'local') return;
-    try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ topics, genres })); }
+    try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ topics, genres, genresUpdated, deleted })); }
     catch { showNotice('ブラウザへの保存に失敗しました。バックアップをコピーしておいてください。'); }
   },
   async put(t) {
@@ -277,20 +300,22 @@ const store = {
     render();
     if (this.mode === 'db') {
       try { await this.db.doc('topics/' + t.id).set(t); } catch { fail(); }
-    } else this.saveLocal();
+    } else { this.saveLocal(); Sync.save(); }
   },
   async remove(id) {
     topics = topics.filter(x => x.id !== id);
+    deleted = deleted.filter(d => d.id !== id).concat({ id, deletedAt: Date.now() });
     render();
     if (this.mode === 'db') {
       try { await this.db.doc('topics/' + id).delete(); } catch { fail(); }
-    } else this.saveLocal();
+    } else { this.saveLocal(); Sync.save(); }
   },
   async putGenres(list) {
     genres = list;
+    genresUpdated = Date.now();
     if (this.mode === 'db') {
       try { await this.db.doc('meta/genres').set({ list }); } catch { fail(); }
-    } else this.saveLocal();
+    } else { this.saveLocal(); Sync.save(); }
     render();
   },
 };
@@ -461,7 +486,7 @@ $('cards').addEventListener('click', e => {
   }
   if (b.dataset.act === 'del') {
     store.remove(t.id);
-    toast('ネタを削除しました', () => store.put(t));
+    toast('ネタを削除しました', () => store.put({ ...t, updated: Date.now() }));
   }
 });
 
@@ -505,7 +530,7 @@ $('import-go').addEventListener('click', async () => {
       id: String(r.id || newId()).replace(/[^\w-]/g, '') || newId(), title: String(r.title), memo: String(r.memo || ''),
       genre: String(r.genre || 'etc'), medium: MEDIA.includes(r.medium) ? r.medium : 'その他',
       status: STATUS.includes(r.status) ? r.status : 'ネタ', link: String(r.link || ''),
-      created: Number(r.created) || Date.now(), updated: Number(r.updated) || Date.now(),
+      created: Number(r.created) || Date.now(), updated: Date.now(),
     });
     n++;
   }
@@ -549,6 +574,160 @@ $('save-genres').addEventListener('click', async () => {
   if (!ids.has(pickGenre)) pickGenre = list[0].id;
   $('dlg-genres').close();
   toast('ジャンルを保存しました' + (orphans.length ? `（${orphans.length}件を「その他」へ）` : ''));
+});
+
+/* ── GitHub同期（サイト版のみ） ──
+   Idea Catcher・SKSS Dailyと同じ非公開リポジトリに topics.json を置く。トークンも共有。
+   トークンはこのブラウザのlocalStorageだけに保存（コードやリポジトリには書かない）。
+   Claudeのアーティファクトでは外部への通信ができないので使わない（あちらはClaude側に保存）。 */
+const GITHUB_URL = 'https://api.github.com/repos/ginsprout/skss-daily-data/contents/topics.json';
+const TOKEN_KEY  = 'skssDaily.githubToken';
+
+class SyncError extends Error { constructor(m, status) { super(m); this.status = status; } }
+const b64ToText = b => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), c => c.charCodeAt(0)));
+function textToB64(t) {
+  const bytes = new TextEncoder().encode(t); let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+const clock = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
+// 同じidは新しい削除時刻だけ残す
+function mergeDeleted(a, b) {
+  const m = new Map();
+  for (const d of [...a, ...b]) if (d?.id && (!m.has(d.id) || d.deletedAt > m.get(d.id).deletedAt)) m.set(d.id, d);
+  return [...m.values()];
+}
+// 同じidは最後に直した方を残す。削除のあとに直した（復元した）もの以外は消す
+function mergeTopics(a, b, del) {
+  const delAt = new Map(del.map(d => [d.id, d.deletedAt]));
+  const ver = t => t.updated || t.created || 0;
+  const m = new Map();
+  for (const t of [...a, ...b]) {
+    if (!t?.id) continue;
+    if (delAt.has(t.id) && delAt.get(t.id) >= ver(t)) continue;
+    if (!m.has(t.id) || ver(t) > ver(m.get(t.id))) m.set(t.id, t);
+  }
+  return [...m.values()];
+}
+
+const Sync = {
+  busy: false, again: false,
+  token() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; } },
+  connected() { return store.mode === 'local' && !!this.token(); },
+  status(text) { setSync(text); },
+
+  async req(method, { accept = 'application/vnd.github+json', body } = {}) {
+    let res;
+    try {
+      res = await fetch(GITHUB_URL, { method, cache: 'no-store', body: body ? JSON.stringify(body) : undefined,
+        headers: { Authorization: `Bearer ${this.token()}`, Accept: accept, 'X-GitHub-Api-Version': '2022-11-28',
+          ...(body ? { 'Content-Type': 'application/json' } : {}) } });
+    } catch { throw new SyncError('ネットにつながっていないようです', 0); }
+    if (res.status === 404 && method === 'GET') return null;   // まだ topics.json がない
+    if (res.status === 401) throw new SyncError('トークンが正しくないか、期限切れです', 401);
+    if (res.status === 403 || res.status === 404) throw new SyncError('データ用リポジトリに入れません。トークンの権限を確認してください', res.status);
+    if (res.status === 409 || res.status === 422) throw new SyncError('ほかの端末と同時に保存されました', 409);
+    if (!res.ok) throw new SyncError(`GitHubがエラーを返しました（${res.status}）`, res.status);
+    return res;
+  },
+
+  // GitHub上の topics.json を { sha, data } で返す。ファイルがなければ sha は null
+  async pull() {
+    const r = await this.req('GET');
+    if (!r) return { sha: null, data: {} };
+    const meta = await r.json();
+    const text = meta.content ? b64ToText(meta.content)
+      : await (await this.req('GET', { accept: 'application/vnd.github.raw+json' })).text();
+    return { sha: meta.sha, data: text.trim() ? JSON.parse(text) : {} };
+  },
+
+  // GitHubの内容をこの端末にまとめる
+  apply({ data }) {
+    const before = JSON.stringify([topics, genres]);
+    deleted = mergeDeleted(deleted, Array.isArray(data.deleted) ? data.deleted : []);
+    topics = mergeTopics(topics, Array.isArray(data.topics) ? data.topics : [], deleted);
+    if (Array.isArray(data.genres) && data.genres.length && (data.genresUpdated || 0) > genresUpdated) {
+      genres = data.genres; genresUpdated = data.genresUpdated;
+      if (!genres.some(g => g.id === pickGenre)) pickGenre = genres[0].id;
+    }
+    store.saveLocal();
+    if (JSON.stringify([topics, genres]) !== before) render();
+  },
+
+  async load() {
+    if (!this.connected()) return false;
+    this.status('☁ GitHubから読み込み中…');
+    try {
+      this.apply(await this.pull());
+      this.status(`✓ GitHubと同期済み（${clock()}）`);
+      return true;
+    } catch (e) {
+      console.error('Topic Catcher: GitHub load failed', e);
+      this.status(`⚠ GitHubから読み込めませんでした：${e instanceof SyncError ? e.message : 'データの形式が正しくありません'}`);
+      return false;
+    }
+  },
+
+  async save() {
+    if (!this.connected()) return;
+    if (this.busy) { this.again = true; return; }   // 保存中の操作は、終わったあとにまとめて送る
+    this.busy = true;
+    this.status('☁ GitHubに保存中…');
+    try {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const remote = await this.pull();       // 先に読んで、ほかの端末で足したネタを消さない
+          this.apply(remote);
+          const content = JSON.stringify({ app: 'topic-catcher', schemaVersion: 1, genres, genresUpdated, topics, deleted }, null, 1);
+          await this.req('PUT', { body: {
+            message: `Update Topic Catcher (${fmt(Date.now())})`,
+            content: textToB64(content + '\n'),
+            ...(remote.sha ? { sha: remote.sha } : {}),
+          } });
+          break;
+        } catch (e) {
+          if (e instanceof SyncError && e.status === 409 && attempt < 2) continue;
+          throw e;
+        }
+      }
+      this.status(`✓ GitHubに保存しました（${clock()}）`);
+    } catch (e) {
+      console.error('Topic Catcher: GitHub save failed', e);
+      this.status(`⚠ GitHubに保存できませんでした：${e instanceof SyncError ? e.message : 'データの形式が正しくありません'}。このブラウザには保存済みです`);
+    } finally {
+      this.busy = false;
+      if (this.again) { this.again = false; this.save(); }
+    }
+  },
+};
+
+function renderGh() {
+  const on = Sync.connected();
+  $('gh-off').hidden = on; $('gh-on').hidden = !on;
+}
+$('gh-connect').addEventListener('click', async () => {
+  const token = $('gh-token').value.trim();
+  if (!token) { $('gh-token').focus(); return; }
+  try { localStorage.setItem(TOKEN_KEY, token); } catch { toast('このブラウザにはトークンを保存できません'); return; }
+  if (await Sync.load()) {
+    $('gh-token').value = '';
+    renderGh();
+    Sync.save();                       // このブラウザにしかなかったネタもGitHubへ送る
+  } else {
+    try { localStorage.removeItem(TOKEN_KEY); } catch {}   // リポジトリに入れないトークンは残さない
+  }
+});
+$('gh-load').addEventListener('click', () => Sync.load());
+$('gh-clear').addEventListener('click', () => {
+  if (!confirm('このブラウザからトークンを消します。Idea CatcherとSKSS日報の連携も一緒に外れます（どのデータも消えません）。続けますか？')) return;
+  try { localStorage.removeItem(TOKEN_KEY); } catch {}
+  setSync('このブラウザに保存');
+  renderGh();
+});
+// スマホで別アプリから戻ってきたときに最新を読む
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && Sync.connected() && !Sync.busy) Sync.load();
 });
 
 render();
