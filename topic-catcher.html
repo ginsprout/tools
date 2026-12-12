@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Topic Catcher</title>
-<meta name="claude:search" content="noteやコラムのネタを書きとめるメモ帳。ネタをジャンル別に登録し、媒体と進み具合（ネタ・構想中・執筆中・公開済み）で整理して、検索や絞り込み、Markdownでの書き出しや、端末どうしの同期ができる。白地に色分けされたジャンルのカードが並ぶ、ネタ帳・ブログネタ管理ツール。">
+<meta name="claude:search" content="noteやコラムのネタを書きとめるメモ帳。ネタをジャンル別に登録し、画像を添えたり、媒体と進み具合（ネタ・構想中・執筆中・公開済み）で整理して、検索や絞り込み、Markdownでの書き出しや、端末どうしの同期ができる。白地に色分けされたジャンルのカードが並ぶ、ネタ帳・ブログネタ管理ツール。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -20,6 +20,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.6 'Zen Kaku Gothic New','
 .wrap{max-width:1100px;margin:0 auto}
 button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
 
 header.band{background:var(--brand);color:light-dark(#fff,#0f1a14);padding-block:22px 20px}
 header .wrap{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 20px}
@@ -49,6 +50,18 @@ textarea{resize:vertical;min-height:84px;line-height:1.7}
 .hint{font-size:13px;color:var(--soft)}
 .more{font-size:14px;color:var(--soft)}
 .more summary{cursor:pointer;min-height:32px}
+
+/* 画像 */
+.att{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.thumb{position:relative;width:84px;height:84px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--field)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb button{position:absolute;top:4px;right:4px;width:32px;height:32px;border-radius:50%;border:none;background:rgba(0,0,0,.65);color:#fff;cursor:pointer;font-size:14px}
+form.drag{outline:2px dashed var(--accent);outline-offset:8px;border-radius:6px}
+.pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px}
+.pics button{padding:0;border:none;background:var(--panel);border-radius:6px;overflow:hidden;aspect-ratio:1;cursor:zoom-in;display:grid;place-items:center}
+.pics img{width:100%;height:100%;object-fit:cover;display:block}
+.noimg{font-size:13px;color:var(--soft);padding:4px;text-align:center}
+#big{max-width:100%;max-height:78vh;display:block;margin:0 auto;border-radius:6px}
 
 /* 一覧 */
 .list{padding-block:22px 60px}
@@ -123,6 +136,12 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
       <label class="f">メモ（切り口・きっかけ・書きたいこと）
         <textarea id="t-memo" placeholder="なぜ書きたい？誰に届けたい？入れたいエピソードは？"></textarea>
       </label>
+      <div class="att" id="att">
+        <div class="att" id="att-list"></div>
+        <button class="btn" type="button" id="att-add">画像を追加</button>
+        <input type="file" id="t-files" accept="image/*" multiple hidden>
+        <span class="hint">4枚まで。貼り付け（⌘V）やドラッグでも追加できます</span>
+      </div>
       <details class="more" id="more">
         <summary>媒体・状態・参考リンク</summary>
         <div class="row" style="margin-top:8px">
@@ -203,6 +222,13 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
   </form>
 </dialog>
 
+<dialog id="dlg-img">
+  <div class="dlg">
+    <img id="big" alt="添付画像">
+    <div class="actions" style="justify-content:flex-end"><button class="btn" type="button" id="big-close">閉じる</button></div>
+  </div>
+</dialog>
+
 <dialog id="dlg-import">
   <div class="dlg">
     <h2>バックアップから読み込む</h2>
@@ -246,6 +272,8 @@ let deleted = [];             // {id,deletedAt}  同期で別端末の古いコ�
 let genresUpdated = 0;        // ジャンルを最後に直した時刻（同期で新しい方を使う）
 let pickGenre = DEFAULT_GENRES[0].id;
 let editingId = null;
+let formImages = [];          // 入力欄の画像id
+let formAdded = new Set();    // 入力欄で新しく足した画像（保存せずにやめたら消す）
 let view = { genre: 'all', status: 'all', medium: 'all', q: '', sort: 'new' };
 let openIds = new Set();
 
@@ -254,6 +282,108 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&l
 const gOf = id => genres.find(g => g.id === id) || genres.find(g => g.id === 'etc') || genres[genres.length - 1];
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const fmt = t => { const d = new Date(t); return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}`; };
+
+/* ── 画像：縮めてJPEGにし、このブラウザのIndexedDBに保存（サイト版のみ） ──
+   ネタには画像idだけを持たせる。GitHub同期中は topic-images/<id>.jpg にも置く。 */
+const IMG_MAX = 4, IMG_SIDE = 1600;
+const IMGQ_KEY = 'ginsprout_topics_imgq_v1';   // GitHubに送る画像・消す画像の順番待ち
+const loadQ = () => { try { const q = JSON.parse(localStorage.getItem(IMGQ_KEY) || 'null'); return { up: q?.up || [], del: q?.del || [] }; } catch { return { up: [], del: [] }; } };
+const saveQ = q => { try { localStorage.setItem(IMGQ_KEY, JSON.stringify(q)); } catch {} };
+
+const Img = {
+  dbp: null, mem: new Map(), urls: new Map(), missing: new Set(),
+  open() {
+    if (!this.dbp) this.dbp = new Promise(res => {
+      try {
+        const r = indexedDB.open('ginsprout_topic_images', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('img');
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => res(null);
+      } catch { res(null); }
+    });
+    return this.dbp;
+  },
+  async tx(mode, fn) {
+    const db = await this.open();
+    if (!db) return undefined;
+    return new Promise((res, rej) => {
+      const t = db.transaction('img', mode);
+      const r = fn(t.objectStore('img'));
+      t.oncomplete = () => res(r?.result);
+      t.onerror = t.onabort = () => rej(t.error);
+    });
+  },
+  async get(id) {
+    if (this.mem.has(id)) return this.mem.get(id);
+    try { return (await this.tx('readonly', s => s.get(id))) || null; } catch { return null; }
+  },
+  async put(id, blob) {
+    if (!(await this.open())) { this.mem.set(id, blob); return; }   // IndexedDBが使えない表示では開いている間だけ
+    await this.tx('readwrite', s => s.put(blob, id));
+  },
+  async del(id) {
+    this.mem.delete(id);
+    const u = this.urls.get(id); if (u) { URL.revokeObjectURL(u); this.urls.delete(id); }
+    try { await this.tx('readwrite', s => s.delete(id)); } catch {}
+  },
+  async url(id) {
+    if (this.urls.has(id)) return this.urls.get(id);
+    let b = await this.get(id);
+    if (!b && Sync.connected() && !this.missing.has(id)) {
+      try { b = await Sync.getImage(id); if (b) await this.put(id, b); } catch {}
+    }
+    if (!b) { this.missing.add(id); return null; }
+    const u = URL.createObjectURL(b); this.urls.set(id, u); return u;
+  },
+  // 長い辺を1600pxまでに縮めてJPEGに
+  async shrink(file) {
+    let src;
+    try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch {
+      src = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(file); });
+    }
+    const w = src.width || src.naturalWidth, h = src.height || src.naturalHeight;
+    const k = Math.min(1, IMG_SIDE / Math.max(w, h));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);   // 透明なPNGは白地に
+    ctx.drawImage(src, 0, 0, c.width, c.height);
+    src.close?.();
+    return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('toBlob')), 'image/jpeg', 0.82));
+  },
+  // どのネタにも入力欄にも使われていない画像を、このブラウザから消す
+  async gc() {
+    let keys = [];
+    try { keys = (await this.tx('readonly', s => s.getAllKeys())) || []; } catch { return; }
+    const used = new Set([...topics.flatMap(t => t.images || []), ...formImages, ...loadQ().up]);
+    for (const k of keys) if (!used.has(k)) await this.del(k);
+  },
+};
+
+// 画像をネタから外したとき：このブラウザから消し、GitHubからも消す順番待ちに入れる
+function discardImages(ids) {
+  if (!ids?.length) return;
+  const q = loadQ();
+  for (const id of ids) {
+    Img.del(id);
+    q.up = q.up.filter(x => x !== id);
+    if (store.mode === 'local' && !q.del.includes(id)) q.del.push(id);
+  }
+  saveQ(q);
+}
+
+// root の中の <img data-img> に画像を入れる。見つからなければ「画像なし」
+function fillImages(root) {
+  root.querySelectorAll('img[data-img]:not([src])').forEach(async el => {
+    const u = await Img.url(el.dataset.img);
+    if (u) { el.src = u; return; }
+    const sp = document.createElement('span');
+    sp.className = 'noimg'; sp.textContent = '画像なし';
+    el.replaceWith(sp);
+  });
+}
+const imgTag = id => `<img data-img="${esc(id)}" alt=""${Img.urls.has(id) ? ` src="${esc(Img.urls.get(id))}"` : ''}>`;
 
 /* ── 保存先：Claudeのアーティファクトなら db（どの端末でも同じ）、それ以外はこのブラウザ ── */
 const store = {
@@ -265,6 +395,7 @@ const store = {
     }
     if (db) {
       this.mode = 'db'; this.db = db;
+      $('att').hidden = true;
       setSync('読み込み中…');
       const timer = setTimeout(() => setSync('まだ読み込み中です。通信を確認してください'), 10000);
       db.collection('topics').onSnapshot(snap => {
@@ -289,6 +420,7 @@ const store = {
         $('gh').hidden = false;
         renderGh();
         if (Sync.connected()) Sync.load();
+        Img.gc();
       } catch {
         this.mode = 'memory';
         setSync('保存できない表示です');
@@ -332,16 +464,20 @@ function setSync(t) { $('sync').textContent = t; }
 function showNotice(t) { $('notice').textContent = t; $('notice').hidden = !t; }
 
 /* ── トースト（取り消し付き） ── */
-let toastTimer, undoFn = null;
-function toast(msg, undo) {
+let toastTimer, undoFn = null, expireFn = null;
+function settle() { const f = expireFn; expireFn = null; f && f(); }   // 取り消さなかったときの後片づけ
+function toast(msg, undo, onExpire) {
+  settle();
   $('toast-msg').textContent = msg;
   undoFn = undo || null;
+  expireFn = onExpire || null;
   $('toast-undo').hidden = !undo;
   $('toast').hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $('toast').hidden = true; undoFn = null; }, undo ? 7000 : 3000);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; undoFn = null; settle(); }, undo ? 7000 : 3000);
 }
-$('toast-undo').addEventListener('click', () => { const f = undoFn; $('toast').hidden = true; undoFn = null; f && f(); });
+$('toast-undo').addEventListener('click', () => { const f = undoFn; $('toast').hidden = true; undoFn = null; expireFn = null; f && f(); });
+window.addEventListener('pagehide', settle);
 
 /* ── 描画 ── */
 function genreChip(g, pressed, attr, count) {
@@ -411,6 +547,7 @@ function render() {
       <div class="meta"><span class="g">${esc(g.name)}</span><span>${esc(t.medium || '')}</span><span>${fmt(t.created)}</span></div>
       <h3>${esc(t.title)}</h3>
       ${t.memo ? `<p class="memo">${esc(t.memo)}</p>` : ''}
+      ${(t.images || []).length ? `<div class="pics">${t.images.map(id => `<button type="button" data-view="${esc(id)}" aria-label="画像を大きく見る">${imgTag(id)}</button>`).join('')}</div>` : ''}
       ${link}
       <div class="foot">
         <select data-st aria-label="状態">${STATUS.map(s => `<option${s === t.status ? ' selected' : ''}>${s}</option>`).join('')}</select>
@@ -419,6 +556,7 @@ function render() {
         <button type="button" data-act="del" aria-label="削除">削除</button>
       </div></article>`;
   }).join('');
+  fillImages($('cards'));
 }
 
 /* ── 入力フォーム ── */
@@ -429,7 +567,51 @@ fillSelect($('t-medium'), MEDIA);
 fillSelect($('t-status'), STATUS);
 fillSelect($('f-medium'), MEDIA, 'すべての媒体');
 
-function resetForm() {
+function renderAtt() {
+  $('att-list').innerHTML = formImages.map(id =>
+    `<div class="thumb">${imgTag(id)}<button type="button" data-rm="${esc(id)}" aria-label="画像を外す">✕</button></div>`).join('');
+  $('att-add').hidden = formImages.length >= IMG_MAX;
+  fillImages($('att-list'));
+}
+async function addFiles(files) {
+  if (store.mode === 'db') return;
+  const list = [...files].filter(f => f.type.startsWith('image/'));
+  for (const f of list) {
+    if (formImages.length >= IMG_MAX) { toast(`画像は1つのネタに${IMG_MAX}枚までです`); break; }
+    try {
+      const b = await Img.shrink(f);
+      const id = 'i' + newId();
+      await Img.put(id, b);
+      formImages.push(id); formAdded.add(id);
+    } catch { toast('この画像は読み込めませんでした'); }
+  }
+  renderAtt(); saveDraft();
+}
+$('att-add').addEventListener('click', () => $('t-files').click());
+$('t-files').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+$('att-list').addEventListener('click', e => {
+  const b = e.target.closest('[data-rm]'); if (!b) return;
+  const id = b.dataset.rm;
+  formImages = formImages.filter(x => x !== id);
+  if (formAdded.has(id)) { formAdded.delete(id); Img.del(id); }   // 保存済みのネタの画像は「更新する」まで消さない
+  renderAtt(); saveDraft();
+});
+$('form').addEventListener('paste', e => {
+  const files = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/'));
+  if (!files.length || store.mode === 'db') return;
+  e.preventDefault(); addFiles(files);
+});
+$('form').addEventListener('dragover', e => { if (store.mode !== 'db' && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); $('form').classList.add('drag'); } });
+$('form').addEventListener('dragleave', e => { if (!$('form').contains(e.relatedTarget)) $('form').classList.remove('drag'); });
+$('form').addEventListener('drop', e => {
+  $('form').classList.remove('drag');
+  if (store.mode === 'db' || !e.dataTransfer.files.length) return;
+  e.preventDefault(); addFiles(e.dataTransfer.files);
+});
+
+function resetForm(discard = false) {
+  if (discard) formAdded.forEach(id => Img.del(id));
+  formImages = []; formAdded = new Set(); renderAtt();
   editingId = null;
   $('form').reset();
   $('t-medium').value = 'note'; $('t-status').value = 'ネタ';
@@ -447,9 +629,15 @@ $('form').addEventListener('submit', async e => {
   const t = {
     id: old ? old.id : newId(), title, memo: $('t-memo').value.trim(), genre: pickGenre,
     medium: $('t-medium').value, status: $('t-status').value, link: $('t-link').value.trim(),
-    created: old ? old.created : now, updated: now,
+    created: old ? old.created : now, updated: now, images: formImages.slice(),
   };
   const wasEdit = !!old;
+  // 新しく足した画像はGitHubへ送る順番待ちに、外した画像は消す
+  const q = loadQ();
+  for (const id of formAdded) if (t.images.includes(id) && !q.up.includes(id)) q.up.push(id);
+  saveQ(q);
+  discardImages((old?.images || []).filter(id => !t.images.includes(id)));
+  formAdded = new Set();
   resetForm();
   await store.put(t);
   toast(wasEdit ? 'ネタを更新しました' : `「${gOf(t.genre).name}」にネタを保存しました`);
@@ -458,7 +646,7 @@ $('form').addEventListener('submit', async e => {
 $('form').addEventListener('keydown', e => {
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('form').requestSubmit(); }
 });
-$('cancel').addEventListener('click', resetForm);
+$('cancel').addEventListener('click', () => resetForm(true));
 $('genre-pick').addEventListener('click', e => {
   const b = e.target.closest('[data-pick]'); if (!b) return;
   pickGenre = b.dataset.pick; render(); saveDraft();
@@ -467,15 +655,19 @@ $('genre-pick').addEventListener('click', e => {
 // 書きかけを覚えておく
 function saveDraft() {
   if (editingId) return;
-  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ title: $('t-title').value, memo: $('t-memo').value, genre: pickGenre })); } catch {}
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ title: $('t-title').value, memo: $('t-memo').value, genre: pickGenre, images: formImages })); } catch {}
 }
 $('t-title').addEventListener('input', saveDraft);
 $('t-memo').addEventListener('input', saveDraft);
 try {
   const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
-  if (d) { $('t-title').value = d.title || ''; $('t-memo').value = d.memo || ''; if (d.genre) pickGenre = d.genre; }
+  if (d) {
+    $('t-title').value = d.title || ''; $('t-memo').value = d.memo || ''; if (d.genre) pickGenre = d.genre;
+    if (Array.isArray(d.images)) { formImages = d.images.slice(0, IMG_MAX); formAdded = new Set(formImages); }
+  }
 } catch {}
 $('t-medium').value = 'note'; $('t-status').value = 'ネタ';
+renderAtt();
 
 /* ── 一覧の操作 ── */
 $('genre-filter').addEventListener('click', e => { const b = e.target.closest('[data-fg]'); if (b) { view.genre = b.dataset.fg; render(); } });
@@ -490,6 +682,12 @@ $('cards').addEventListener('change', e => {
   if (t) store.put({ ...t, status: e.target.value, updated: Date.now() });
 });
 $('cards').addEventListener('click', e => {
+  const v = e.target.closest('[data-view]');
+  if (v) {
+    const u = Img.urls.get(v.dataset.view);
+    if (u) { $('big').src = u; $('dlg-img').showModal(); }
+    return;
+  }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const t = topics.find(x => x.id === b.closest('.card').dataset.id); if (!t) return;
   if (b.dataset.act === 'more') { openIds.has(t.id) ? openIds.delete(t.id) : openIds.add(t.id); render(); }
@@ -498,6 +696,8 @@ $('cards').addEventListener('click', e => {
     $('t-title').value = t.title; $('t-memo').value = t.memo || '';
     $('t-medium').value = t.medium || 'note'; $('t-status').value = t.status || 'ネタ'; $('t-link').value = t.link || '';
     pickGenre = gOf(t.genre).id;
+    formAdded.forEach(id => Img.del(id));   // 書きかけで足していた画像は手放す
+    formImages = (t.images || []).slice(); formAdded = new Set(); renderAtt();
     $('more').open = true;
     $('save').textContent = '更新する'; $('cancel').hidden = false;
     render();
@@ -506,7 +706,8 @@ $('cards').addEventListener('click', e => {
   }
   if (b.dataset.act === 'del') {
     store.remove(t.id);
-    toast('ネタを削除しました', () => store.put({ ...t, updated: Date.now() }));
+    // 画像は取り消せる時間が過ぎてから消す
+    toast('ネタを削除しました', () => store.put({ ...t, updated: Date.now() }), () => { discardImages(t.images); Sync.save(); });
   }
 });
 
@@ -515,6 +716,8 @@ async function copy(text, msg) {
   try { await navigator.clipboard.writeText(text); toast(msg); }
   catch { toast('コピーできませんでした'); }
 }
+$('big-close').addEventListener('click', () => $('dlg-img').close());
+$('dlg-img').addEventListener('click', e => { if (e.target === $('dlg-img')) $('dlg-img').close(); });
 $('copy-md').addEventListener('click', () => {
   const list = filtered();
   if (!list.length) { toast('コピーするネタがありません'); return; }
@@ -522,13 +725,13 @@ $('copy-md').addEventListener('click', () => {
     const items = list.filter(t => gOf(t.genre).id === g.id);
     if (!items.length) return '';
     return `## ${g.name}${g.sub ? `（${g.sub}）` : ''}\n\n` + items.map(t =>
-      `- **${t.title}**［${t.medium || ''}／${t.status}］${t.link ? ` ${t.link}` : ''}` +
+      `- **${t.title}**［${t.medium || ''}／${t.status}］${t.images?.length ? `（画像${t.images.length}枚）` : ''}${t.link ? ` ${t.link}` : ''}` +
       (t.memo ? '\n' + t.memo.split('\n').map(l => '  ' + l).join('\n') : '')).join('\n') + '\n';
   }).filter(Boolean).join('\n');
   copy(`# Topic Catcher ネタ一覧（${fmt(Date.now())}）\n\n${md}`, `${list.length}件をMarkdownでコピーしました`);
 });
 $('copy-json').addEventListener('click', () =>
-  copy(JSON.stringify({ app: 'topic-catcher', version: 1, genres, topics }, null, 1), `バックアップ（${topics.length}件）をコピーしました`));
+  copy(JSON.stringify({ app: 'topic-catcher', version: 1, genres, topics }, null, 1), `バックアップ（${topics.length}件・画像は含みません）をコピーしました`));
 
 $('open-import').addEventListener('click', () => { $('import-text').value = ''; $('import-file').value = ''; $('dlg-import').showModal(); });
 $('import-cancel').addEventListener('click', () => $('dlg-import').close());
@@ -550,6 +753,7 @@ $('import-go').addEventListener('click', async () => {
       id: String(r.id || newId()).replace(/[^\w-]/g, '') || newId(), title: String(r.title), memo: String(r.memo || ''),
       genre: String(r.genre || 'etc'), medium: MEDIA.includes(r.medium) ? r.medium : 'その他',
       status: STATUS.includes(r.status) ? r.status : 'ネタ', link: String(r.link || ''),
+      images: Array.isArray(r.images) ? r.images.filter(x => typeof x === 'string' && /^[\w-]+$/.test(x)).slice(0, IMG_MAX) : [],
       created: Number(r.created) || Date.now(), updated: Date.now(),
     });
     n++;
@@ -601,7 +805,10 @@ $('save-genres').addEventListener('click', async () => {
    Idea Catcher・SKSS Dailyと同じ非公開リポジトリに topics.json を置く。トークンも共有。
    トークンはこのブラウザのlocalStorageだけに保存（コードやリポジトリには書かない）。
    Claudeのアーティファクトでは外部への通信ができないので使わない（あちらはClaude側に保存）。 */
-const GITHUB_URL = 'https://api.github.com/repos/ginsprout/skss-daily-data/contents/topics.json';
+const REPO_URL   = 'https://api.github.com/repos/ginsprout/skss-daily-data/contents/';
+const GITHUB_URL = REPO_URL + 'topics.json';
+const imgUrl = id => REPO_URL + 'topic-images/' + encodeURIComponent(id) + '.jpg';
+const blobToB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(b); });
 const TOKEN_KEY  = 'skssDaily.githubToken';
 
 class SyncError extends Error { constructor(m, status) { super(m); this.status = status; } }
@@ -638,10 +845,10 @@ const Sync = {
   connected() { return store.mode === 'local' && !!this.token(); },
   status(text) { setSync(text); },
 
-  async req(method, { accept = 'application/vnd.github+json', body } = {}) {
+  async req(method, { accept = 'application/vnd.github+json', body, url = GITHUB_URL } = {}) {
     let res;
     try {
-      res = await fetch(GITHUB_URL, { method, cache: 'no-store', body: body ? JSON.stringify(body) : undefined,
+      res = await fetch(url, { method, cache: 'no-store', body: body ? JSON.stringify(body) : undefined,
         headers: { Authorization: `Bearer ${this.token()}`, Accept: accept, 'X-GitHub-Api-Version': '2022-11-28',
           ...(body ? { 'Content-Type': 'application/json' } : {}) } });
     } catch { throw new SyncError('ネットにつながっていないようです', 0); }
@@ -676,11 +883,42 @@ const Sync = {
     if (JSON.stringify([topics, genres]) !== before) render();
   },
 
+  // GitHubから画像を取ってくる。なければ null
+  async getImage(id) {
+    const r = await this.req('GET', { url: imgUrl(id), accept: 'application/vnd.github.raw+json' });
+    return r ? await r.blob() : null;
+  },
+
+  // 順番待ちの画像を送る・消す。1枚ずつ、終わったものから順番待ちを外す
+  async pushImages() {
+    let q = loadQ();
+    for (const id of q.up.slice()) {
+      const b = await Img.get(id);
+      if (b) {
+        try {
+          await this.req('PUT', { url: imgUrl(id), body: { message: `Add Topic Catcher image (${fmt(Date.now())})`, content: await blobToB64(b) } });
+        } catch (e) { if (!(e instanceof SyncError && e.status === 409)) throw e; }   // もうある（送り済み）
+      }
+      q = loadQ(); q.up = q.up.filter(x => x !== id); saveQ(q);
+    }
+    for (const id of q.del.slice()) {
+      const r = await this.req('GET', { url: imgUrl(id) });
+      if (r) {
+        const { sha } = await r.json();
+        try { await this.req('DELETE', { url: imgUrl(id), body: { message: `Remove Topic Catcher image (${fmt(Date.now())})`, sha } }); }
+        catch (e) { if (!(e instanceof SyncError && e.status === 404)) throw e; }
+      }
+      q = loadQ(); q.del = q.del.filter(x => x !== id); saveQ(q);
+    }
+  },
+
   async load() {
     if (!this.connected()) return false;
+    Img.missing.clear();
     this.status('☁ GitHubから読み込み中…');
     try {
       this.apply(await this.pull());
+      if (document.querySelector('#cards .noimg')) render();   // 「画像なし」だったものをGitHubから取り直す
       this.status(`✓ GitHubと同期済み（${clock()}）`);
       return true;
     } catch (e) {
@@ -695,7 +933,10 @@ const Sync = {
     if (this.busy) { this.again = true; return; }   // 保存中の操作は、終わったあとにまとめて送る
     this.busy = true;
     this.status('☁ GitHubに保存中…');
+    let imgErr = null;
     try {
+      // 先に画像を送る（ほかの端末がネタを読んだとき、画像がもうあるように）
+      try { await this.pushImages(); } catch (e) { imgErr = e; console.error('Topic Catcher: image sync failed', e); }
       for (let attempt = 0; ; attempt++) {
         try {
           const remote = await this.pull();       // 先に読んで、ほかの端末で足したネタを消さない
@@ -712,7 +953,9 @@ const Sync = {
           throw e;
         }
       }
-      this.status(`✓ GitHubに保存しました（${clock()}）`);
+      this.status(imgErr
+        ? `⚠ ネタは保存しましたが、画像をGitHubに送れませんでした：${imgErr instanceof SyncError ? imgErr.message : '画像を読めませんでした'}。次に保存するときにもう一度送ります`
+        : `✓ GitHubに保存しました（${clock()}）`);
     } catch (e) {
       console.error('Topic Catcher: GitHub save failed', e);
       this.status(`⚠ GitHubに保存できませんでした：${e instanceof SyncError ? e.message : 'データの形式が正しくありません'}。このブラウザには保存済みです`);
