@@ -77,7 +77,11 @@ form.drag{outline:2px dashed var(--accent);outline-offset:8px;border-radius:6px}
 #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
 .card{border:1px solid var(--line);border-radius:12px;padding:16px 16px 12px;background:var(--bg);display:flex;flex-direction:column;gap:8px;border-top:6px solid var(--c)}
 .card.done{opacity:.72}
-.card h3{margin:0;font-size:18px;line-height:1.4;font-weight:700;overflow-wrap:anywhere}
+.card h3{margin:0}
+.head{display:grid;gap:6px;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:6px}
+.head .t{font-size:18px;line-height:1.4;font-weight:700;overflow-wrap:anywhere}
+.head .st,.head .car{display:none}
+.cbody{display:flex;flex-direction:column;gap:8px;flex:1}
 .card .memo{margin:0;font-size:15px;color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
 .card.open .memo{display:block}
 .card a{color:var(--brand);font-size:14px;overflow-wrap:anywhere}
@@ -88,6 +92,18 @@ form.drag{outline:2px dashed var(--accent);outline-offset:8px;border-radius:6px}
 .foot select{width:auto;min-height:40px;padding:4px 8px;font-size:14px;flex:1}
 .foot button{min-height:40px;min-width:44px;padding:4px 10px;border:none;background:none;cursor:pointer;color:var(--soft);font-size:14px;border-radius:6px}
 .foot button:hover{background:var(--panel);color:var(--ink)}
+/* スマホ：一覧はタイトルだけ。押すと中身が開く */
+@media(max-width:720px){
+  #cards{gap:8px}
+  .card{padding:12px 14px;border-top-width:4px;gap:10px}
+  .card:not(.open) .cbody{display:none}
+  .head{min-height:44px}
+  .head .t{font-size:16px}
+  .head .st{display:inline}
+  .head .car{display:inline;margin-left:auto;transition:transform .2s}
+  .card.open .car{transform:rotate(90deg)}
+  [data-act=more]{display:none}
+}
 .empty{border:2px dashed var(--line);border-radius:14px;padding:28px 22px;text-align:center;color:var(--soft)}
 .empty strong{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
 .empty .chips{justify-content:center;margin-top:14px}
@@ -544,8 +560,11 @@ function render() {
     const g = gOf(t.genre);
     const link = /^https:\/\//.test(t.link || '') ? `<a href="${esc(t.link)}" target="_blank" rel="noopener">${esc(t.link)}</a>` : '';
     return `<article class="card${t.status === '公開済み' ? ' done' : ''}${openIds.has(t.id) ? ' open' : ''}" style="--c:${esc(g.color)}" data-id="${esc(t.id)}">
-      <div class="meta"><span class="g">${esc(g.name)}</span><span>${esc(t.medium || '')}</span><span>${fmt(t.created)}</span></div>
-      <h3>${esc(t.title)}</h3>
+      <h3><button type="button" class="head" data-act="toggle" aria-expanded="${openIds.has(t.id)}">
+        <span class="meta"><span class="g">${esc(g.name)}</span><span>${esc(t.medium || '')}</span><span>${fmt(t.created)}</span><span class="st">${esc(t.status)}</span>${(t.images || []).length ? `<span>画像${t.images.length}</span>` : ''}<span class="car" aria-hidden="true">▸</span></span>
+        <span class="t">${esc(t.title)}</span>
+      </button></h3>
+      <div class="cbody">
       ${t.memo ? `<p class="memo">${esc(t.memo)}</p>` : ''}
       ${(t.images || []).length ? `<div class="pics">${t.images.map(id => `<button type="button" data-view="${esc(id)}" aria-label="画像を大きく見る">${imgTag(id)}</button>`).join('')}</div>` : ''}
       ${link}
@@ -554,7 +573,7 @@ function render() {
         ${t.memo && t.memo.length > 120 ? `<button type="button" data-act="more">${openIds.has(t.id) ? 'たたむ' : '全文'}</button>` : ''}
         <button type="button" data-act="edit">編集</button>
         <button type="button" data-act="del" aria-label="削除">削除</button>
-      </div></article>`;
+      </div></div></article>`;
   }).join('');
   fillImages($('cards'));
 }
@@ -690,7 +709,11 @@ $('cards').addEventListener('click', e => {
   }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const t = topics.find(x => x.id === b.closest('.card').dataset.id); if (!t) return;
-  if (b.dataset.act === 'more') { openIds.has(t.id) ? openIds.delete(t.id) : openIds.add(t.id); render(); }
+  if (b.dataset.act === 'more' || b.dataset.act === 'toggle') {
+    openIds.has(t.id) ? openIds.delete(t.id) : openIds.add(t.id);
+    render();
+    document.querySelector(`.card[data-id="${CSS.escape(t.id)}"] [data-act=${b.dataset.act}]`)?.focus();   // 描き直しても押した場所に
+  }
   if (b.dataset.act === 'edit') {
     editingId = t.id;
     $('t-title').value = t.title; $('t-memo').value = t.memo || '';
