@@ -379,8 +379,8 @@ function validLoad(v){ return Number.isInteger(v) && v >= 0 && v <= 4 ? v : null
 const CHECKS = [
   { key: "mf",      emoji: "💰", label: "MF確認済み",             chatLabel: "MF確認",             badge: "💰済" }, // source: future 'moneyforward-api' etc.
   { key: "mindmap", emoji: "🧠", label: "マインドマップ確認済み", chatLabel: "マインドマップ確認", badge: "🧠済" },
-  // since: この日より前のログには欄が無かったので、チェックされていない限り出力・印刷に出さない（未チェック扱いにしない）
-  { key: "aiDiary", emoji: "📓", label: "AI交換日誌に新情報を書いてもらった", chatLabel: "AI交換日誌の更新", badge: "📓済", since: "2026-12-11" },
+  // 1.3で追加した aiDiary（AI交換日誌）は自動化されたため1.4で欄を外した。保存済みの値は消さずにデータに残る。
+  // since を付けると、その日より前のログではチェックされていない限り出力・印刷に出さない（未チェック扱いにしない）
 ];
 function checksFor(e){
   return CHECKS.filter((c) => !c.since || e.date >= c.since || e[c.key].checked);
